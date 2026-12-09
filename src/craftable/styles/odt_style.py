@@ -6,6 +6,7 @@ Optional dependency: odfpy (group: odt)
 from typing import Any, IO, TYPE_CHECKING
 from pathlib import Path
 
+from .export_utils import clean_text
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
@@ -33,7 +34,7 @@ class OdtStyle(TableStyle):
         """Write table to ODT file format."""
         try:
             from odf.opendocument import OpenDocumentText  # type: ignore
-            from odf import table, text  # type: ignore
+            from odf import table, teletype, text  # type: ignore
         except Exception as e:  # pragma: no cover - only hit without optional dep
             raise ImportError(
                 "odfpy is required for OdtStyle; install group 'odt'"
@@ -45,6 +46,8 @@ class OdtStyle(TableStyle):
         from odf.style import Style, TextProperties, ParagraphProperties  # type: ignore
 
         odf_table = table.Table(name="Table1")
+        if len(col_defs):
+            odf_table.addElement(table.TableColumn(numbercolumnsrepeated=len(col_defs)))
 
         # Define alignment styles
         left_style = Style(name="LeftAlign", family="paragraph")
@@ -84,32 +87,30 @@ class OdtStyle(TableStyle):
                 if header_defs and i < len(header_defs):
                     hdr_def = header_defs[i]
                     if hdr_def.align == ">":
-                        p = text.P(stylename=header_bold_right, text=str(header))
+                        p = text.P(
+                            stylename=header_bold_right, text=clean_text(str(header))
+                        )
                     elif hdr_def.align == "^":
-                        p = text.P(stylename=header_bold_center, text=str(header))
+                        p = text.P(
+                            stylename=header_bold_center, text=clean_text(str(header))
+                        )
                     else:  # Left or default
-                        p = text.P(stylename=header_bold_left, text=str(header))
+                        p = text.P(
+                            stylename=header_bold_left, text=clean_text(str(header))
+                        )
                 else:
                     # Default to centered bold
-                    p = text.P(stylename=header_bold_center, text=str(header))
+                    p = text.P(
+                        stylename=header_bold_center, text=clean_text(str(header))
+                    )
                 cell.addElement(p)
                 hdr_row.addElement(cell)
-                odf_table.addElement(hdr_row)
+            odf_table.addElement(hdr_row)
 
         # Helper for formatting with preprocess/postprocess
         def _format_for_export(cd, val, row: list[Any], col_idx: int) -> str:
-            v2 = cd.preprocess(val, row, col_idx)
-            try:
-                if v2 is None:
-                    s = cd.prefix + (cd.none_text or "") + cd.suffix
-                elif cd.format_spec:
-                    fmt = f"{{:{cd.format_spec}}}"
-                    s = cd.prefix + fmt.format(v2) + cd.suffix
-                else:
-                    s = cd.prefix + str(v2) + cd.suffix
-            except Exception:
-                s = cd.prefix + (cd.none_text if v2 is None else str(v2)) + cd.suffix
-            return cd.postprocess(val, s, row, col_idx)
+            text = cd.format_value(cd.preprocess(val, row, col_idx))
+            return clean_text(cd.postprocess(val, text, row, col_idx))
 
         # Write data rows
         for row in value_rows:
@@ -123,9 +124,9 @@ class OdtStyle(TableStyle):
                     style = center_style
                 else:
                     style = left_style
-                p = text.P(
-                    stylename=style, text=_format_for_export(col_def, val, row, i)
-                )
+                p = text.P(stylename=style)
+                # Keeps line breaks and repeated spaces
+                teletype.addTextToElement(p, _format_for_export(col_def, val, row, i))
                 tc.addElement(p)
                 tr.addElement(tc)
             odf_table.addElement(tr)

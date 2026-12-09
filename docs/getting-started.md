@@ -42,8 +42,8 @@ print(get_table(rows))
 Output:
 
 ```
- Alice  │ 30  │ Engineer 
- Bob    │ 25  │ Designer 
+ Alice │ 30 │ Engineer 
+ Bob   │ 25 │ Designer 
 ```
 
 ## Spicing it Up
@@ -69,12 +69,12 @@ print(get_table(
 Output:
 
 ```
-┌────────┬─────┬──────────┐
-│  Name  │ Age │  Title   │
-├────────┼─────┼──────────┤
-│ Alice  │ 30  │ Engineer │
-│ Bob    │ 25  │ Designer │
-└────────┴─────┴──────────┘
+┌───────┬─────┬──────────┐
+│  Name │ Age │  Title   │
+├───────┼─────┼──────────┤
+│ Alice │ 30  │ Engineer │
+│ Bob   │ 25  │ Designer │
+└───────┴─────┴──────────┘
 ```
 
 ## What's Next

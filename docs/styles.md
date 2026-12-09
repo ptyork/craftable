@@ -97,6 +97,10 @@ Output:
 
 GitHub-flavored Markdown tables for documentation.
 
+Pipes in cells are escaped and line breaks become `<br>`. Cells never wrap, because
+a Markdown table row must stay on one line: columns grow to fit their content, even
+past an explicit width or `table_width`. Use the `T` flag to truncate instead.
+
 ```python
 from craftable import get_table
 from craftable.styles import MarkdownStyle

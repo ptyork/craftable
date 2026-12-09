@@ -446,7 +446,7 @@ class TestExportCellAlignment(unittest.TestCase):
         path = Path(tmp_dir) / "numeric_aligned.xlsx"
 
         # Format salary as currency and right-align
-        col_defs = ["<20", "^10", ">,15.2f"]  # left, center, right with format
+        col_defs = ["<20", "^10", ">15,.2f"]  # left, center, right with format
 
         export_table(
             self.ROWS,

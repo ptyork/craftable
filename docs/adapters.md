@@ -39,11 +39,11 @@ print(get_table(rows, header_row=headers))
 
 Output:
 ```
-   name  │ age  │ city 
-─────────┼──────┼──────
- Alice   │ 30   │ LA   
- Bob     │ 25   │ None 
- Charlie │ None │ NYC  
+   name  │ age │ city 
+─────────┼─────┼──────
+ Alice   │ 30  │ LA   
+ Bob     │ 25  │      
+ Charlie │     │ NYC  
 ```
 
 **Column Filtering:**
@@ -133,8 +133,8 @@ class Employee:
     salary: float
 
 employees = [
-    Employee("Alice", 30, "Engineering", 95000),
-    Employee("Bob", 25, "Marketing", 75000),
+    Employee("Alice", 30, "Engineering", 95000.0),
+    Employee("Bob", 25, "Marketing", 75000.0),
 ]
 
 rows, headers = from_dataclasses(employees)
@@ -157,7 +157,8 @@ class Record:
     _internal_id: int  # Excluded by default
 
 # Include private fields
-rows, headers = from_dataclasses(data, include_private=True)
+records = [Record("Alice", 1)]
+rows, headers = from_dataclasses(records, include_private=True)
 ```
 
 ---
@@ -341,7 +342,7 @@ Output:
 **With Index:**
 ```python
 rows, headers = from_dataframe(df, include_index=True)
-# Adds first column with index values
+# Adds first column with index values (row numbers for Polars)
 ```
 
 **Column Filtering:**
@@ -369,9 +370,9 @@ table = get_table(
     rows,
     header_row=headers,
     col_defs=[
-        "product:20",     # Fixed width
-        "price:>8.2f",    # Right-aligned, 2 decimals
-        "stock:>6d"       # Right-aligned integer
+        "20",       # product: fixed width
+        ">8.2f",    # price: right-aligned, 2 decimals
+        ">6d"       # stock: right-aligned integer
     ]
 )
 ```
@@ -379,12 +380,8 @@ table = get_table(
 ### Filtering and Transforming
 
 ```python
-# Filter at adapter level
+# Choose and order columns in the adapter
 rows, headers = from_dicts(data, columns=["name", "score"])
-
-# Or filter with ColDef
-rows, headers = from_dicts(data)
-table = get_table(rows, header_row=headers, col_defs=["name", "score"])
 ```
 
 ### Handling None Values
@@ -405,7 +402,7 @@ table = get_table(rows, header_row=headers, none_text="(missing)")
 from craftable import get_table
 from craftable import ColDefList
 
-specs = ["name", "age"]
+specs = ["", ">5"]
 col_defs = ColDefList.parse(specs)  # convenience parser
 col_defs[0].none_text = "N/A"       # only for the first column
 col_defs[1].none_text = "--"        # different placeholder for age

@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.2.3 (2026-12-08)
+
+### Fixed
+
+- Markdown cells containing `|` or line breaks no longer break the table. Pipes are
+  escaped and line breaks become `<br>`.
+- Markdown cells no longer wrap, since each wrapped line became a separate table
+  row. Columns grow to fit their content, even past an explicit width or
+  `table_width`. Use the `T` flag to truncate instead.
+- Columns containing multi-line cells are sized to the longest line instead of the
+  combined length of all lines. The `T` flag truncates each line separately.
+- Cells with a trailing line break, or with whitespace wider than the column, no
+  longer misalign the row.
+- Emoji, East Asian characters and combining accents no longer misalign tables.
+  Widths are measured in terminal columns instead of characters. A two-column
+  character still overflows a column that is only one wide.
+- Invalid format strings raise `InvalidColDefError`, as documented and as f-strings
+  do. Previously the part that wasn't understood was ignored, so a typo could
+  silently print wrong values. Check existing format strings when upgrading.
+- The documentation no longer shows format strings that never worked, or outdated
+  output.
+
+Formatting:
+
+- Fill characters (`*>10.2f`), zero padding (`08.2f`) and `=` alignment work. They
+  were ignored, and a fill character also disabled the rest of the format.
+- `none_text` is shown as is, without applying the column's format to it.
+- Tabs are expanded to spaces, so they no longer misalign tables.
+- A value with an inner-aligned prefix or suffix keeps its own alignment when the
+  column has no width, and no longer wraps when its column is narrowed.
+- A postprocessor that returns `None` leaves the text unchanged instead of raising.
+
+Text tables:
+
+- `ASCIIStyle` no longer uses Unicode borders for tables without a header or with
+  separated rows.
+- `get_table_row` fits rows to the terminal width, as documented. It and
+  `get_table_header` accept any sequence, and a `ColDefList` can be reused for rows
+  of different lengths.
+- The top border from `get_table_header` matches the header if `col_defs` is given.
+- `ColDefList.extend`, `insert` and `+=` accept format strings.
+
+Exports:
+
+- Excel: text such as `01234`, `1_000`, `1,2` or a 16-digit number is no longer
+  converted to a different number, and text starting with `=` is no longer turned
+  into a formula. `none_text` is used, NumPy and `Decimal` numbers are stored as
+  numbers, and zero padding is kept. The `f` format without a precision shows six
+  decimals.
+- Excel: control characters, NaN, infinity, dates with a time zone and very wide
+  columns no longer raise or produce a damaged file.
+- OpenDocument: booleans are stored in the attribute that the format requires.
+  Line breaks and repeated spaces are kept.
+- RTF: accented characters, emoji and other non-ASCII text are written correctly, and
+  line breaks are kept.
+- Word and OpenDocument: control characters no longer raise or damage the file.
+- Prefixes and suffixes are no longer added to empty cells, and the `S` flag applies
+  to all exports.
+- `export_table` can write text formats to binary files, and passes the same
+  arguments to a style's `render_table` as `get_table` does.
+
+Adapters:
+
+- `from_dataframe` no longer converts integers to floats when a Pandas DataFrame has
+  both. Missing Pandas values become `None`. `include_index` works for Polars.
+- `from_models` supports attrs classes with slots, which is the attrs default.
+- `from_sql` and `from_numpy` return columns in the order given by `columns`.
+
+### Added
+
+- The MIT license text is included in the repository and the package.
+
 ## 0.2.2 (2026-12-08)
 
 Bug fixes. A few of them change how existing tables look or behave; see

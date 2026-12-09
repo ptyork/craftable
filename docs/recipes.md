@@ -106,9 +106,7 @@ padded_num = re.compile(r'[- ]?(\d{1,3}(\,\d{3})*\.\d{2}) ')
 
 def accounting_format(original, text, row, col_idx):
     if original <= 0:
-        print(text)
         match = re.search(padded_num, text)
-        print(match)
         if match:
             full_text = match.group(0)
             num_part = match.group(1)
@@ -280,13 +278,13 @@ print(get_table(
 Example output (dates relative to execution time):
 
 ```text
-       Event         │     Date     
-─────────────────────┼──────────────
- Team standup        │ 2025-11-17   
- Client demo         │ 2025-11-21   
- Code review         │ 2025-11-19   
- Release             │ 2025-12-01   
- Conference          │ 2026-01-15   
+        Event         │     Date     
+──────────────────────┼──────────────
+ Team standup         │ 2025-11-17   
+ Client demo          │ 2025-11-21   
+ Code review          │ 2025-11-19   
+ Release              │ 2025-12-01   
+ Conference           │ 2026-01-15   
 ```
 
 **Note:** Requires the `dateparser` package: `pip install dateparser`

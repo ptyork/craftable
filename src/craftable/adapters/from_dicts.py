@@ -50,7 +50,7 @@ def from_dicts(
 
     # Determine column order
     if columns is not None:
-        headers = columns
+        headers = list(columns)
     else:
         if first_only:
             # Only use keys from first dict

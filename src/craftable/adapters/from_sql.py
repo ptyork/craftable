@@ -18,7 +18,7 @@ def from_sql(
 
     Args:
         cursor_or_rows: DB-API cursor or iterable of rows
-        columns: Optional list of column names to filter
+        columns: Optional list of column names to filter/order results
         description: Optional cursor.description (auto-detected if cursor provided)
 
     Returns:
@@ -54,7 +54,7 @@ def from_sql(
     if columns:
         if description:
             # Find indices of requested columns
-            indices = [i for i, h in enumerate(headers) if h in columns]
+            indices = [i for c in columns for i, h in enumerate(headers) if h == c]
             headers = [headers[i] for i in indices]
             rows = [[row[i] for i in indices] for row in rows]
         # else: can't filter without knowing column names

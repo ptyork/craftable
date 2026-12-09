@@ -3,14 +3,33 @@
 Optional dependency: openpyxl (group: xlsx)
 """
 
+import re
 from typing import Any, IO, TYPE_CHECKING
-from datetime import date, datetime
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
+from .export_utils import clean_text, is_storable, to_native
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
     from ..craftable import ColDefList
+
+
+# Numbers with optional thousands separators. Leading zeros mean an ID of some kind.
+_NUMBER = re.compile(
+    r"[+-]?(0|[1-9]\d*|[1-9]\d{0,2}(,\d{3})+|(?=\.))(\.\d+)?", re.ASCII
+)
+_MAX_DIGITS = 15  # Excel doesn't store more
+
+
+def _parse_number(text: str) -> str | int | float:
+    """Convert text to a number if Excel can store it without losing digits."""
+    number = text.strip()
+    if not _NUMBER.fullmatch(number) or sum(map(str.isdigit, number)) > _MAX_DIGITS:
+        return text
+    number = number.replace(",", "")
+    return float(number) if "." in number else int(number)
 
 
 class XlsxStyle(TableStyle):
@@ -50,7 +69,8 @@ class XlsxStyle(TableStyle):
         row_idx = 1
         if header_row:
             for col_idx, text in enumerate(header_row, start=1):
-                cell = ws.cell(row=row_idx, column=col_idx, value=str(text))
+                cell = ws.cell(row=row_idx, column=col_idx, value=clean_text(str(text)))
+                cell.data_type = "s"  # Not a formula
                 cell.font = Font(bold=True)
                 # Use alignment from header_defs if available, else center
                 if header_defs and (col_idx - 1) < len(header_defs):
@@ -93,49 +113,22 @@ class XlsxStyle(TableStyle):
                     except (ValueError, IndexError):
                         decimals = 0
 
+                # Zero padding: the width includes the decimals
+                digits = 1
+                if fmt_spec_obj.zero and not has_group:
+                    digits = fmt_spec_obj.width - (decimals + 1 if decimals else 0)
+                whole = "#,##0" if has_group else "0" * max(1, digits)
+
                 if type_char == "f":
-                    base = "#,##0" if has_group else "0"
-                    if decimals:
-                        base += "." + ("0" * decimals)
-                    return base
+                    if not precision_str:
+                        decimals = 6  # Python's default
+                    return whole + ("." + "0" * decimals if decimals else "")
                 elif type_char == "d":
-                    return "#,##0" if has_group else "0"
+                    return whole
                 elif type_char == "%":
                     base = "0" if decimals == 0 else "0." + ("0" * decimals)
                     return base + "%"
                 return None
-
-            # Fallback: parse string representation
-            if not isinstance(fmt_spec_obj, str):
-                fmt_spec_obj = str(fmt_spec_obj)
-
-            spec = fmt_spec_obj.strip().lstrip("<>^")
-            if spec.endswith("f"):
-                parts = spec[:-1].split(".")
-                decimals = 0
-                if len(parts) == 2 and parts[1].isdigit():
-                    decimals = int(parts[1])
-                has_group = "," in parts[0]
-                base = "#,##0" if has_group else "0"
-                if decimals:
-                    base += "." + ("0" * decimals)
-                return base
-            if spec.endswith("d"):
-                has_group = "," in spec[:-1]
-                return "#,##0" if has_group else "0"
-            if spec.endswith("%"):
-                # Extract precision before %
-                decimals = 0
-                if ".%" in spec:
-                    # Pattern like ".2%"
-                    parts = spec.split(".")
-                    if len(parts) >= 2:
-                        num_part = parts[1].rstrip("%")
-                        if num_part.isdigit():
-                            decimals = int(num_part)
-                base = "0" if decimals == 0 else "0." + ("0" * decimals)
-                return base + "%"
-            return None
 
         # Helper for formatting cell values with preprocess/postprocess
         def _coerce_cell_value(
@@ -144,64 +137,27 @@ class XlsxStyle(TableStyle):
             """Return (value_for_cell, excel_number_format).
             Falls back to formatted text when numeric coercion not safe.
             """
-            v2 = cd.preprocess(original, row, col_idx)
-            if v2 is None:
-                return "", None
+            v2 = to_native(cd.preprocess(original, row, col_idx))
+
             # If prefix/suffix/postprocessor present we treat as text
-            if cd.prefix or cd.suffix or cd.postprocessor is not None:
-                try:
-                    if cd.format_spec:
-                        fmt = f"{{:{cd.format_spec}}}"
-                        text = fmt.format(v2)
-                    else:
-                        text = str(v2)
-                except Exception:
-                    text = str(v2)
-                text = cd.prefix + text + cd.suffix
-                return cd.postprocess(original, text, row, col_idx), None
-            # Direct acceptable python types
-            if isinstance(v2, (bool, int, float, date, datetime)):
-                nf = _to_excel_number_format(cd.format_spec) if cd.format_spec else None
-                return v2, nf
-            # Try to parse strings into numbers
-            if isinstance(v2, str):
-                txt = v2.strip().replace(",", "")
-                try:
-                    if "." in txt:
-                        num = float(txt)
-                        nf = (
-                            _to_excel_number_format(cd.format_spec)
-                            if cd.format_spec
-                            else None
-                        )
-                        return num, nf
-                    num = int(txt)
-                    nf = (
-                        _to_excel_number_format(cd.format_spec)
-                        if cd.format_spec
-                        else None
-                    )
-                    return num, nf
-                except Exception:
-                    pass
+            if not (cd.prefix or cd.suffix or cd.postprocessor is not None):
+                if isinstance(v2, str):
+                    v2 = _parse_number(v2)
+                # Direct acceptable python types
+                if isinstance(v2, (int, float, Decimal, date)) and is_storable(v2):
+                    return v2, _to_excel_number_format(cd.format_spec)
+
             # Fallback to formatted text
-            try:
-                if cd.format_spec:
-                    fmt = f"{{:{cd.format_spec}}}"
-                    text = fmt.format(v2)
-                else:
-                    text = str(v2)
-            except Exception:
-                text = str(v2)
-            text = cd.prefix + text + cd.suffix
-            text = cd.postprocess(original, text, row, col_idx)
-            return text, None
+            text = cd.format_value(v2)
+            return clean_text(cd.postprocess(original, text, row, col_idx)), None
 
         # Write data rows
         for r, row in enumerate(value_rows):
             for c, (val, col_def) in enumerate(zip(row, col_defs), start=1):
                 cell_value, number_format = _coerce_cell_value(col_def, val, row, c - 1)
                 cell = ws.cell(row=row_idx, column=c, value=cell_value)
+                if cell.data_type == "f":
+                    cell.data_type = "s"  # Text, not a formula
                 if number_format:
                     try:
                         cell.number_format = number_format
@@ -224,6 +180,6 @@ class XlsxStyle(TableStyle):
             letter = get_column_letter(c)
             char_width = max(col_def.width, 1)
             # Excel width formula: slightly wider than character count for padding
-            ws.column_dimensions[letter].width = char_width + 2
+            ws.column_dimensions[letter].width = min(char_width + 2, 255)
 
         wb.save(file)

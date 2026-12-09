@@ -64,7 +64,7 @@ class TestColDefReuse(unittest.TestCase):
         for container in (list, ColDefList):
             for call in (get_table, export_table):
                 with self.subTest(container=container, call=call):
-                    defs = container([ColDef(), ColDef.parse("$ <(>10.2f)")])
+                    defs = container([ColDef(), ColDef.parse("<$ (>10.2f)")])
                     before = repr(list(defs))
                     call(
                         [["x" * 200, 1.5]],

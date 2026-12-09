@@ -4,9 +4,9 @@ from typing import Any, IO, overload, SupportsIndex, TypeAlias
 from os import get_terminal_size
 from dataclasses import dataclass, replace
 import re
-from textwrap import wrap
 from pathlib import Path
 
+from .text_width import cut_text, text_width, wrap_text
 from .styles.table_style import TableStyle
 from .styles.no_border_screen_style import NoBorderScreenStyle
 
@@ -102,6 +102,7 @@ class ColDef:
     preprocessor: PreprocessorCallback | None = None
     postprocessor: PostprocessorCallback | None = None
     none_text: str = ""
+    escape_text: Callable[[str], str] | None = None
 
     def copy(self) -> "ColDef":
         """Return an independent copy, including the format spec."""
@@ -111,36 +112,71 @@ class ColDef:
 
     def set_width(self, value: int) -> None:
         self.width = value
-        if self.format_spec:
-            if self.prefix_align == "<" or self.suffix_align == ">":
-                adj_width = value - len(self.prefix) - len(self.suffix)
-                if adj_width > 0:
-                    self.format_spec.width = adj_width
+        spec = self.format_spec
+        if spec:
+            room = max(0, value - text_width(self.prefix) - text_width(self.suffix))
+            if (
+                self.prefix_align == "<"
+                or self.suffix_align == ">"
+                or spec.fill
+                or spec.align == "="
+            ):
+                # The format spec pads the value to the full width of the cell
+                spec.width = room
+            else:
+                # Zero padding goes no further than the width that was asked for
+                spec.width = min(spec.width, room)
+
+    def _apply_spec(self, value: Any) -> str:
+        """Format a value with the format spec, like format(value, spec)."""
+        spec = self.format_spec
+        if not spec:
+            return f"{value}"
+        if spec.width and isinstance(value, str) and not value.isprintable():
+            lines = value.splitlines()
+            if len(lines) > 1:
+                return "\n".join(self._apply_spec(line) for line in lines)
+        text = f"{value:{spec}}"
+        if spec.width and (extra := text_width(text) - len(text)):
+            # format() pads by character count, so adjust for wide characters
+            text = f"{value:{replace(spec, width=max(0, spec.width - extra))}}"
+        elif spec.zero and spec.grouping and len(text) == spec.width + 1:
+            # Python adds a zero rather than start with a separator: f"{42:04,}"
+            text = f"{value:{replace(spec, width=max(0, spec.width - 1))}}"
+        return text
+
+    def format_value(self, value: Any) -> str:
+        """Format a value including prefix and suffix, without fitting it to a cell."""
+        if value is None:
+            return self.none_text
+        try:
+            text = self._apply_spec(value)
+        except Exception:
+            # On failure, fall back to string unless strict mode
+            if self.strict:
+                raise
+            text = str(value)
+        return f"{self.prefix}{text}{self.suffix}"
 
     def format(self, value: Any) -> str:
-        # "Inner" format
-        if self.format_spec:
-            format_string = f"{{:{self.format_spec}}}"
-        else:
-            format_string = "{}"
+        text = self.format_value(value)
+        if "\t" in text:
+            text = text.expandtabs()
+        if self.escape_text:
+            text = self._escape(text, self.escape_text)
+        if text.isprintable():  # No line breaks
+            return self.format_text(text)
+        return "\n".join(self.format_text(line) for line in text.splitlines() or [""])
 
-        # convert None to user-configurable text
-        val = value if value is not None else self.none_text
-        try:
-            text = format_string.format(val)
-        except:  # noqa: E722
-            # On failure, fall back to string unless strict mode. A missing
-            # value is not a formatting error, even in strict mode.
-            if self.strict and value is not None:
-                raise
-            else:
-                text = str(val)
-        # add prefix and suffix if there is a value
-        if value is not None:
-            text = f"{self.prefix}{text}{self.suffix}"
-
-        # "Outer" format
-        return self.format_text(text)
+    def _escape(self, text: str, escape: Callable[[str], str]) -> str:
+        """Escape text. If truncating, do it here to avoid cutting an escape in half."""
+        escaped = escape(text)
+        if self.truncate and 0 < self.width < text_width(escaped):
+            end = self.width - 1
+            while end > 0 and text_width(escape(cut_text(text, end))) >= self.width:
+                end -= 1
+            escaped = escape(cut_text(text, end)) + "…"
+        return escaped
 
     # ------------------------------------------------------------------
     # Processor helpers
@@ -171,7 +207,8 @@ class ColDef:
         """
         if self.postprocessor and callable(self.postprocessor):
             try:
-                return self.postprocessor(original_value, text, row, col_idx)
+                result = self.postprocessor(original_value, text, row, col_idx)
+                return text if result is None else str(result)
             except Exception:
                 if self.strict and original_value is not None:
                     raise
@@ -179,36 +216,38 @@ class ColDef:
         return text
 
     def format_text(self, text: str) -> str:
-        if len(text) > self.width and self.truncate:
-            text = text[: self.width - 1] + "…"
+        if self.truncate and 0 < self.width < text_width(text):
+            text = cut_text(text, self.width - 1) + "…"
 
+        width = self.width
+        if not text.isascii():
+            # Padding goes by character count, so adjust for wide characters
+            width -= text_width(text) - len(text)
         if self.align == "^":
-            text = text.center(self.width)
+            text = text.center(width)
         elif self.align == ">":
-            text = text.rjust(self.width)
+            text = text.rjust(width)
         else:
-            text = text.ljust(self.width)
+            text = text.ljust(width)
 
         return text
 
     @staticmethod
     def parse(text) -> "ColDef":
-        match = _FORMAT_SPEC_PATTERN.match(text)
+        match = _FORMAT_SPEC_PATTERN.fullmatch(text)
         if not match:
-            raise InvalidColDefError(f"Invalid format specifier for column: {text}")
+            raise InvalidColDefError(f"Invalid format specifier for column: {text!r}")
         spec = match.groupdict()
         # Use .get() with default instead of ternary expressions
         prefix = spec.get("prefix") or ""
         prefix_align = spec.get("prefix_align") or ""
         fill = spec.get("fill") or ""
-        align = spec["align"]
-        if not align or align == "=":
-            align = ""
-            fill = ""
+        align = spec.get("align") or ""
         sign = spec.get("sign") or ""
         alternate = spec.get("alternate") or ""
-        zero = spec.get("zero") or ""
         width = int(spec["width"]) if spec.get("width") else 0
+        # Without a width there is nothing to pad, as in "0.2f"
+        zero = (spec.get("zero") or "") if width else ""
         grouping = spec.get("grouping_option") or ""
         precision = spec.get("precision") or ""
         type_ = spec.get("type") or ""
@@ -239,20 +278,23 @@ class ColDef:
             type=type_,
         )
 
-        if width and (prefix_align == "<" or suffix_align == ">"):
-            adj_width = width - len(prefix) - len(suffix)
-            if adj_width > 0:
-                format_spec.width = adj_width
+        # The cell takes care of alignment, unless padding goes inside of the prefix
+        # or suffix, or isn't done with spaces
+        if prefix_align == "<" or suffix_align == ">" or fill or zero or align == "=":
+            if width:
+                format_spec.width = max(
+                    0, width - text_width(prefix) - text_width(suffix)
+                )
         else:
             format_spec.align = ""
 
-        # if format spec is just a number, then just toss it to avoid
-        # inadvertent right-aligned numbers.
-        try:
-            _ = int(str(format_spec))
+        # If the format spec is just a width, then toss it to avoid inadvertent
+        # right-aligned numbers.
+        if replace(format_spec, width=0) == FormatSpec():
             format_spec = None
-        except ValueError:
-            pass
+
+        if align == "=":
+            align = ""  # Only has a meaning in the format spec
 
         return ColDef(
             prefix=prefix,
@@ -299,7 +341,6 @@ class ColDefList(list[ColDef]):
             for val in iterable:
                 self.append(val)
         self._adjusted = False
-        self._cached_list = None
 
     @overload
     def __setitem__(self, key: SupportsIndex, value: str | ColDef, /) -> None: ...
@@ -338,21 +379,32 @@ class ColDefList(list[ColDef]):
         return super().__iter__()
 
     def append(self, object) -> None:
+        super().append(self._to_col_def(object))
+
+    def insert(self, index: SupportsIndex, object) -> None:
+        super().insert(index, self._to_col_def(object))
+
+    def extend(self, iterable: Iterable) -> None:
+        super().extend([self._to_col_def(val) for val in iterable])
+
+    def __iadd__(self, iterable: Iterable) -> "ColDefList":
+        self.extend(iterable)
+        return self
+
+    @staticmethod
+    def _to_col_def(object) -> ColDef:
         if isinstance(object, str):
-            super().append(ColDef.parse(object))
+            return ColDef.parse(object)
         elif isinstance(object, ColDef):
-            super().append(object)
+            return object
         else:
             raise ValueError("Column definitions contain an invalid value")
 
-    def as_list(self, clear_cache: bool = False) -> list[ColDef]:
+    def as_list(self) -> list[ColDef]:
         """
-        Convert to a native list and cache it for performance.
-        Returns cached list to avoid repeated __getitem__ overhead.
+        Convert to a native list, to avoid repeated __getitem__ overhead.
         """
-        if self._cached_list is None or clear_cache:
-            self._cached_list = list(self)
-        return self._cached_list
+        return list(self)
 
     @staticmethod
     def parse(specs: Iterable[str]) -> "ColDefList":
@@ -384,13 +436,20 @@ class ColDefList(list[ColDef]):
         has_header: bool = False,
         clear_cache: bool = False,
     ) -> None:
-        # Skip if already adjusted
-        if self._adjusted and not clear_cache:
+        max_cols = max((len(row) for row in table_data), default=0)
+
+        # Skip if already adjusted, unless there are columns without a width because
+        # this row is longer or definitions were changed
+        if (
+            self._adjusted
+            and not clear_cache
+            and len(self) >= max_cols
+            and all(col_def.width for col_def in self.as_list()[:max_cols])
+        ):
             return
         self._adjusted = True
 
         # ADD MISSING COL DEFS
-        max_cols = max((len(row) for row in table_data), default=0)
         diff = max_cols - len(self)
         if diff:
             for _ in range(diff):
@@ -399,40 +458,62 @@ class ColDefList(list[ColDef]):
         explicit = {i for i, c in enumerate(self) if c.width}
 
         # ADJUST WIDTHS OF FIELDS TO MATCH REALITY
+        content_widths = []
         for col_idx in range(max_cols):
             col_def = self[col_idx]
-            if not col_def.width:
+            col_def.escape_text = style.escape_text
+            if not col_def.width or not style.wrap_cells:
                 max_width = 0
                 is_header = has_header
                 for row in table_data:
                     if is_header:
                         is_header = False
-                        cell = str(row[col_idx])
+                        cell = str(row[col_idx]).expandtabs()
+                        if style.escape_text:
+                            cell = style.escape_text(cell)
                     else:
                         value = col_def.preprocess(row[col_idx], row, col_idx)
                         cell = col_def.format(value)
-                    max_width = max(max_width, len(cell))
+                        if col_def.truncate and col_def.width:
+                            continue
+                    lines = [cell] if cell.isprintable() else cell.splitlines()
+                    for line in lines:
+                        max_width = max(max_width, text_width(line))
 
-                col_def.set_width(max_width)
+                content_widths.append(max_width)
+                if not col_def.width:
+                    col_def.set_width(max_width)
 
             if col_def.width < style.min_width:
                 col_def.set_width(style.min_width)
 
-        # ADJUST AUTO-FILL COLS TO FILL REMAINING SPACE AVAILABLE IN TOTAL TABLE_WIDTH
-        if not table_width:
-            return
+        if table_width:
+            # There can be more definitions than columns
+            cols = self.as_list()[:max_cols]
+            self._fit_to_width(cols, table_width, style, explicit)
 
-        padding_len = style.cell_padding * 2 * len(self)
+        # CELLS THAT CAN'T WRAP NEED ROOM FOR ALL OF THEIR CONTENT
+        if not style.wrap_cells:
+            for col_def, content_width in zip(self, content_widths):
+                if col_def.width < content_width:
+                    col_def.set_width(content_width)
+
+    @staticmethod
+    def _fit_to_width(
+        cols: list[ColDef], table_width: int, style: TableStyle, explicit: set[int]
+    ) -> None:
+        """Grow auto-fill columns, or shrink columns, to match table_width."""
+        padding_len = style.cell_padding * 2 * len(cols)
         border_len = len(str(style.values_left)) + len(str(style.values_right))
-        delims_len = len(str(style.values_delimiter)) * (len(self) - 1)
+        delims_len = len(str(style.values_delimiter)) * (len(cols) - 1)
         non_text_len = padding_len + border_len + delims_len
-        total_len = non_text_len + sum([c.width for c in self])
+        total_len = non_text_len + sum([c.width for c in cols])
 
         floor = max(1, style.min_width)
         space = table_width - non_text_len
-        fill_cols = [c for c in self if c.auto_fill]
-        sized = [c for i, c in enumerate(self) if not c.auto_fill and i not in explicit]
-        fixed = [c for i, c in enumerate(self) if not c.auto_fill and i in explicit]
+        fill_cols = [c for c in cols if c.auto_fill]
+        sized = [c for i, c in enumerate(cols) if not c.auto_fill and i not in explicit]
+        fixed = [c for i, c in enumerate(cols) if not c.auto_fill and i in explicit]
 
         # Shrink content-sized columns first, explicit widths only as a last
         # resort. If even the floor does not fit, the table overflows.
@@ -610,20 +691,25 @@ def _get_table_row(
         col_lines = []
         col_def = _cached_col_defs[col_idx]
         text = formatted_values[col_idx]
+        if len(text) == col_def.width and text.isascii() and text.isprintable():
+            # Most cells: a single line that fits
+            all_col_lines.append([text])
+            continue
         split = text.splitlines()
         if not split:
             split = [""]
         for line in split:
-            # Performance optimization: Skip textwrap.wrap() for cells that fit
+            # Performance optimization: Skip wrapping for cells that fit
             # This provides ~30% performance improvement since most cells don't need wrapping
             # See profiling/OPTIMIZATION_RESULTS.md for details
-            if len(line) > col_def.width:
-                wrapped = wrap(line, width=col_def.width)
+            if text_width(line) > col_def.width:
+                wrapped = wrap_text(line, col_def.width)
                 if wrapped:
                     for wrapped_line in wrapped:
                         col_lines.append(wrapped_line)
                 else:
-                    col_lines.append(line)
+                    # Nothing but whitespace
+                    col_lines.append("")
             else:
                 # Line fits within width, no wrapping needed
                 col_lines.append(line)
@@ -635,8 +721,11 @@ def _get_table_row(
     if max_rows == 1:
         # Single line per column; build a single row of cells
         row_cells = []
-        for col_idx, cell in enumerate(formatted_values):
+        for col_idx, (cell,) in enumerate(all_col_lines):
             col_def = _cached_col_defs[col_idx]
+            if text_width(cell) != col_def.width:
+                # Wrapping trimmed trailing whitespace
+                cell = col_def.format_text(cell)
             cell = col_def.postprocess(values[col_idx], cell, values, col_idx)
             row_cells.append(cell)
         wrapped_rows = [row_cells]
@@ -729,6 +818,10 @@ def get_table_row(
         and cell padding as defined by the style.
     """
 
+    values = list(values)
+    if not table_width and style.terminal_style:
+        table_width = get_term_width()
+
     _col_defs = _get_adjusted_col_defs(
         all_rows=[values],
         style=style,
@@ -801,6 +894,7 @@ def get_table_header(
     if not table_width and style.terminal_style:
         table_width = get_term_width()
 
+    header_cols = list(header_cols)
     _header_defs = _get_adjusted_col_defs(
         all_rows=[header_cols],
         style=style,
@@ -825,7 +919,10 @@ def get_table_header(
         delim = str(style.header_top_delimiter)
         left = str(style.header_top_left)
         right = line if lazy_end else str(style.header_top_right)
-        border_lines = [line * (col.width + padding_width) for col in _col_defs]
+        border_lines = [
+            line * (col.width + padding_width)
+            for col in _header_defs.as_list()[: len(header_cols)]
+        ]
         border = delim.join(border_lines)
         border = left + border + right
         lines.append(border)
@@ -1013,7 +1110,8 @@ def get_table(
             style=style,
             header_defs=_header_defs,
             col_defs=_col_defs,
-            table_width=table_width,
+            # Columns that can't wrap may exceed table_width; don't shrink the header
+            table_width=table_width if style.wrap_cells else 0,
             lazy_end=lazy_end,
         )
         output_rows.append(row)
@@ -1070,6 +1168,21 @@ def get_table(
 ###############################################################################
 # export_table
 ###############################################################################
+
+
+def _write_text(
+    content: str, file: str | Path | IO[str] | IO[bytes], encoding: str
+) -> Path | None:
+    if isinstance(file, (str, Path)):
+        with open(file, "w", encoding=encoding) as f:
+            f.write(content)
+        return Path(file)
+    try:
+        file.write(content)  # type: ignore[arg-type]
+    except TypeError:
+        # Opened in binary mode
+        file.write(content.encode(encoding))  # type: ignore[arg-type]
+    return None
 
 
 def export_table(
@@ -1136,6 +1249,13 @@ def export_table(
         - Otherwise, returns the rendered content as a string.
     """
 
+    writer = getattr(style, "write_table", None)
+    if file is None and not style.string_output:
+        raise ValueError(f"{style.__class__.__name__} needs a file to write to.")
+
+    if value_rows is None:
+        value_rows = []
+
     _value_rows, _header_row, unsized_defs, _header_defs, max_cols = (
         _copy_and_normalize(
             value_rows,
@@ -1167,7 +1287,6 @@ def export_table(
     _header_defs = _generate_header_defs(_header_row, _header_defs, _col_defs)
 
     # Prefer explicit writer when available
-    writer = getattr(style, "write_table", None)
     if callable(writer) and file is not None:
         writer(_value_rows, _header_row, _col_defs, _header_defs, file)
         return Path(file) if isinstance(file, (str, Path)) else None
@@ -1175,7 +1294,7 @@ def export_table(
     # Otherwise render content and optionally write
     renderer = getattr(style, "render_table", None)
     if callable(renderer):
-        content = renderer(_value_rows, _header_row, _col_defs)
+        content = renderer(_value_rows, _header_row, _col_defs, _header_defs)
         if file is None:
             return str(content)
         # Decide binary vs text write
@@ -1190,14 +1309,7 @@ def export_table(
                 return None
         else:
             # Text content
-            if isinstance(file, (str, Path)):
-                with open(file, "w", encoding=encoding) as f:
-                    f.write(str(content))
-                return Path(file)
-            else:
-                # Assume text-capable IO
-                file.write(str(content))  # type: ignore[arg-type]
-                return None
+            return _write_text(str(content), file, encoding)
 
     # Fallback to core text renderer
     content = get_table(
@@ -1212,10 +1324,4 @@ def export_table(
     )
     if file is None:
         return content
-    if isinstance(file, (str, Path)):
-        with open(file, "w", encoding=encoding) as f:
-            f.write(content)
-        return Path(file)
-    else:
-        file.write(content)  # type: ignore[arg-type]
-        return None
+    return _write_text(content, file, encoding)

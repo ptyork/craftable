@@ -366,13 +366,13 @@ class TestColDefParsing(unittest.TestCase):
         self.assertEqual(col_def.suffix, "")
 
     def test_parse_with_equals_align(self):
-        """Test that = alignment resets fill and align."""
+        """Test that = alignment is left to the format spec."""
         col_def = ColDef.parse("*=10")
-        # = alignment should be converted to empty
+        # The cell itself has no = alignment
         self.assertEqual(col_def.align, "")
         self.assertIsNotNone(col_def.format_spec)
         if col_def.format_spec:
-            self.assertEqual(col_def.format_spec.fill, "")
+            self.assertEqual(str(col_def.format_spec), "*=10")
 
     def test_parse_width_adjustment_with_prefix_suffix(self):
         """Test width adjustment for prefix/suffix alignment."""

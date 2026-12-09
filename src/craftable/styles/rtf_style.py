@@ -6,6 +6,7 @@ No external dependency required (group: rtf optional/empty).
 from typing import Any, IO, TYPE_CHECKING
 from pathlib import Path
 
+from .export_utils import clean_text
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
@@ -91,18 +92,8 @@ class RtfStyle(TableStyle):
 
         # Helper for formatting with preprocess/postprocess
         def _format_for_export(cd, val, row: list[Any], col_idx: int) -> str:
-            v2 = cd.preprocess(val, row, col_idx)
-            try:
-                if v2 is None:
-                    s = cd.prefix + (cd.none_text or "") + cd.suffix
-                elif cd.format_spec:
-                    fmt = f"{{:{cd.format_spec}}}"
-                    s = cd.prefix + fmt.format(v2) + cd.suffix
-                else:
-                    s = cd.prefix + str(v2) + cd.suffix
-            except Exception:
-                s = cd.prefix + (cd.none_text if v2 is None else str(v2)) + cd.suffix
-            return cd.postprocess(val, s, row, col_idx)
+            text = cd.format_value(cd.preprocess(val, row, col_idx))
+            return clean_text(cd.postprocess(val, text, row, col_idx))
 
         # Write data rows
         for row in value_rows:
@@ -121,8 +112,25 @@ class RtfStyle(TableStyle):
                 f.write(rtf_content)
         else:
             # Assume file-like object
-            file.write(rtf_content)  # type: ignore[arg-type]
+            try:
+                file.write(rtf_content)  # type: ignore[arg-type]
+            except TypeError:
+                # Opened in binary mode
+                file.write(rtf_content.encode("ascii"))  # type: ignore[arg-type]
 
     def _escape(self, text: str) -> str:
         # Escape backslashes and braces for RTF
-        return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+        text = clean_text(text)
+        text = text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+        text = "\\line ".join(text.splitlines()).replace("\t", "\\tab ")
+        return "".join(c if c.isascii() else self._escape_unicode(c) for c in text)
+
+    def _escape_unicode(self, char: str) -> str:
+        # RTF is ASCII. Other characters are signed 16-bit numbers (UTF-16), each
+        # followed by a substitute for readers that don't support Unicode.
+        data = char.encode("utf-16-le")
+        units = (
+            int.from_bytes(data[i : i + 2], "little", signed=True)
+            for i in range(0, len(data), 2)
+        )
+        return "".join(f"\\u{unit}?" for unit in units)

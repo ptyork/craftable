@@ -51,6 +51,10 @@ def from_models(
             d = item.model_dump()
         elif hasattr(item, "dict"):  # Pydantic v1
             d = item.dict()
+        elif hasattr(
+            item, "__attrs_attrs__"
+        ):  # attrs, which has no __dict__ by default
+            d = {a.name: getattr(item, a.name) for a in item.__attrs_attrs__}
         elif hasattr(item, "__dict__"):
             d = item.__dict__.copy()
         else:

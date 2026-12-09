@@ -1,6 +1,7 @@
 """Base table style class."""
 
 from abc import ABC
+from collections.abc import Callable
 
 from .box_chars import BoxChars
 
@@ -20,6 +21,11 @@ class TableStyle(ABC):
         self.allow_lazy_header = True
         self.force_header = False
         self.align_char = None
+
+        # Formats where a table row must stay on one line (e.g. Markdown) turn off
+        # wrapping and can supply a function that escapes a cell's text.
+        self.wrap_cells = True
+        self.escape_text: Callable[[str], str] | None = None
 
         self.cell_padding = 1
         self.min_width = 1

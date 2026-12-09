@@ -21,7 +21,7 @@ def from_numpy(
 
     Args:
         array: NumPy array
-        columns: Optional list of column names/indices to filter
+        columns: Optional list of column names/indices to filter/order results
         include_index: If True, prepend an index column
 
     Returns:
@@ -48,7 +48,7 @@ def from_numpy(
     if array.dtype.names:
         field_names = list(array.dtype.names)
         if columns:
-            field_names = [f for f in field_names if f in columns]
+            field_names = [c for c in columns if c in field_names]
 
         rows = []
         for i, record in enumerate(array):
@@ -77,7 +77,7 @@ def from_numpy(
 
         # Apply column filter
         if columns:
-            col_indices = [i for i in col_indices if str(i) in columns or i in columns]
+            col_indices = [i for c in columns for i in col_indices if str(i) == str(c)]
 
         headers = (["index"] if include_index else []) + [str(i) for i in col_indices]
 

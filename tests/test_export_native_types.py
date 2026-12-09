@@ -325,8 +325,8 @@ class TestExportNativeTypes(unittest.TestCase):
 
             # Should contain boolean value-type
             self.assertIn('office:value-type="boolean"', content_xml)
-            self.assertIn('office:value="true"', content_xml)
-            self.assertIn('office:value="false"', content_xml)
+            self.assertIn('office:boolean-value="true"', content_xml)
+            self.assertIn('office:boolean-value="false"', content_xml)
 
     def test_ods_date_storage(self):
         """Test ODS stores dates with date value-type."""

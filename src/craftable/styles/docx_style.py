@@ -6,6 +6,7 @@ Optional dependency: python-docx (group: docx)
 from typing import Any, IO, TYPE_CHECKING
 from pathlib import Path
 
+from .export_utils import clean_text
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
@@ -73,7 +74,7 @@ class DocxStyle(TableStyle):
                 p = hdr_cells[j].paragraphs[0]
                 # Clear any existing content and add a bold run
                 p.clear()
-                run = p.add_run(str(text))
+                run = p.add_run(clean_text(str(text)))
                 run.bold = True
                 # Use alignment from header_defs if available, else center
                 if header_defs and j < len(header_defs):
@@ -90,18 +91,8 @@ class DocxStyle(TableStyle):
 
         # Helper for formatting with preprocess/postprocess
         def _format_for_export(cd, val, row: list[Any], col_idx: int) -> str:
-            v2 = cd.preprocess(val, row, col_idx)
-            try:
-                if v2 is None:
-                    text = cd.prefix + (cd.none_text or "") + cd.suffix
-                elif cd.format_spec:
-                    fmt = f"{{:{cd.format_spec}}}"
-                    text = cd.prefix + fmt.format(v2) + cd.suffix
-                else:
-                    text = cd.prefix + str(v2) + cd.suffix
-            except Exception:
-                text = cd.prefix + (cd.none_text if v2 is None else str(v2)) + cd.suffix
-            return cd.postprocess(val, text, row, col_idx)
+            text = cd.format_value(cd.preprocess(val, row, col_idx))
+            return clean_text(cd.postprocess(val, text, row, col_idx))
 
         # Write data rows
         for r, row in enumerate(value_rows):

@@ -108,6 +108,9 @@ create auto-sized, center-aligned cells.
   first, then columns sized to their content (widest first), then columns with an
   explicit width. If the table can't fit even at the minimum column width, it is
   rendered wider than `table_width` rather than raising an error.
+- Widths are measured in terminal columns, so emoji and East Asian characters count
+  as two. Terminals and fonts draw some emoji differently, so a few may still be
+  misaligned.
 - `lazy_end=True` omits the rightmost border. This is mostly useful for styles
   that are geared for file (vs. screen/terminal) output (ASCII and Markdown). If
   the data is structured such the width of the value in the last column varies
@@ -131,7 +134,7 @@ rows = [["Alice", 30], ["Bob", 25], ["Charlie", 35]]
 print(get_table(
     rows,
     header_row=["Name", "Age"],
-    col_defs=["A","5>"],
+    col_defs=["A",">"],
     header_defs=["<",">"],
     style=RoundedBorderScreenStyle(),
     table_width=30,

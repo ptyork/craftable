@@ -17,7 +17,8 @@ def from_dataframe(
     Args:
         df: Pandas or Polars DataFrame
         columns: Optional list of column names to filter
-        include_index: If True, include the DataFrame index as first column
+        include_index: If True, include the DataFrame index as first column.
+            Polars has no index, so rows are numbered from 0.
 
     Returns:
         (rows, headers) tuple
@@ -43,9 +44,15 @@ def from_dataframe(
         dicts = df.to_dicts()
 
         if columns:
-            dicts = [{k: d[k] for k in columns if k in d} for d in dicts]
+            columns = [c for c in columns if c in df.columns]
 
-        return from_dicts(dicts, columns=columns)
+        rows, headers = from_dicts(dicts, columns=columns)
+
+        if include_index:
+            headers = ["index", *headers]
+            rows = [[idx, *row] for idx, row in enumerate(rows)]
+
+        return rows, headers
 
     # Pandas
     elif hasattr(df, "to_dict"):
@@ -55,14 +62,19 @@ def from_dataframe(
 
         headers = list(df.columns)
 
+        # Go column by column, since a row as a whole would be converted to one type,
+        # such as int to float. Missing values (NaN, NaT, NA) become None.
+        rows = [
+            [None if missing else value for value, missing in zip(row, row_missing)]
+            for row, row_missing in zip(
+                df.itertuples(index=False, name=None),
+                df.isna().itertuples(index=False, name=None),
+            )
+        ]
+
         if include_index:
-            index_name = df.index.name or "index"
-            headers = [index_name] + headers
-            rows = []
-            for idx, row in df.iterrows():
-                rows.append([idx] + list(row))
-        else:
-            rows = df.values.tolist()
+            headers = [df.index.name or "index", *headers]
+            rows = [[idx, *row] for idx, row in zip(df.index, rows)]
 
         return rows, headers
 

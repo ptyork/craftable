@@ -14,6 +14,11 @@ class ASCIIStyle(TableStyle):
         self.top_border = True
         self.bottom_border = True
 
+        self.no_header_top_line = "-"
+        self.no_header_top_delimiter = "+"
+        self.no_header_top_left = "+"
+        self.no_header_top_right = "+"
+
         # Header borders
         self.header_top_line = "-"
         self.header_top_delimiter = "+"
@@ -41,5 +46,6 @@ class ASCIIStyle(TableStyle):
 
         # Row separator
         self.row_separator_line = "-"
+        self.row_separator_delimiter = "|"
         self.row_separator_left = "|"
         self.row_separator_right = "|"

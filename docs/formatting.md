@@ -55,6 +55,11 @@ character can be one of:
     Thus it is recommended to specify "`>`" for columns that you with to ensure are
     right-aligned.
 
+!!! note
+
+    As with f-strings, an invalid format string is an error. craftable raises
+    `InvalidColDefError` (a `ValueError`) whether or not the column is strict.
+
 ## Width
 
 If provided, width can deviate somewhat from the expected behavior in Python
@@ -85,9 +90,8 @@ craftable:
 
 Also note that if a prefix and/or suffix are supplied, the `width` is
 _inclusive_ of them. This is because the width is assumed to be the width of the
-cell. So in the example above, `"$ (8.0f)"` would in essence be rendered as `f"$
-{val:6.0f}"`, subtracting two from the width to account for the dollar+space
-prefix.
+cell. So `"$ (>8.0f)"` is a cell of 8 characters with 6 of them left for the number,
+to account for the dollar+space prefix.
 
 If width is omitted, then the column size will be the lower of:
 
@@ -123,10 +127,10 @@ print(get_table(rows, header_row=["Value", "Percent"], col_defs=col_defs))
 Output:
 
 ```
-  Value  │ Percent 
-─────────┼─────────
-  123.46 │   78.9% 
-    7.50 │    1.2% 
+ Value  │ Percent 
+────────┼─────────
+ 123.46 │   78.9% 
+   7.50 │    1.2% 
 ```
 
 In practice, the most common types are:
@@ -146,11 +150,13 @@ The rest of the standard Python format specifiers are supported, including:
 
 - `fill` — a character used to pad the space to the left of a right-aligned
   value or the right of a left-aligned value. Note that this will be between the
-  value and the prefix/suffix if either is specified.
+  value and the prefix/suffix if either is specified. Without a width, it fills the
+  width of the column.
 - `sign` — controls the way positive and negative numbers are rendered. `+`
   forces a sign (`+` or `-`) to prefix all numbers. `-` or none to append a sign
   only to negative numbers.
-- z|#|0 — `z`, `#` and `0` further refine the way values are rendered.
+- z|#|0 — `z`, `#` and `0` further refine the way values are rendered. `0` pads
+  numbers with zeros up to the given width.
 - `grouping` - add `,` or `_` to apply thousands separation for large numbers.
  
 Consult the [language
@@ -398,14 +404,14 @@ console.print(get_table(
 Output:
 
 ```
-╭─────────────────────────┬────────────┬──────────────────╮
-│       Transaction       │   Amount   │       Date       │
-├─────────────────────────┼────────────┼──────────────────┤
-│ Lowe's                  │ $   -54.25 │ Sun Jun 15, 2025 │
-│ Walmart                 │ $   -62.83 │ Tue Jun 17, 2025 │
-│ Petsmart                │ $   -35.40 │ Tue Jun 17, 2025 │
-│ Deposit                 │ $  1500.00 │ Wed Jun 18, 2025 │
-╰─────────────────────────┴────────────┴──────────────────╯
+╭──────────────────────────┬────────────┬──────────────────╮
+│       Transaction        │   Amount   │       Date       │
+├──────────────────────────┼────────────┼──────────────────┤
+│ Lowe's                   │ $   -54.25 │ Sun Jun 15, 2025 │
+│ Walmart                  │ $   -62.83 │ Tue Jun 17, 2025 │
+│ Petsmart                 │ $   -35.40 │ Tue Jun 17, 2025 │
+│ Deposit                  │ $  1500.00 │ Wed Jun 18, 2025 │
+╰──────────────────────────┴────────────┴──────────────────╯
 ```
 
 !!! note
@@ -416,7 +422,7 @@ Guidelines:
 
 - Use `None` for columns without a callback.
 - Shorter lists are fine; unmatched columns are ignored.
-- Exceptions in callbacks are caught (unless strict formatting already raises).
+- Exceptions in callbacks are caught, unless the column is strict (`S`).
 - Postprocessors shouldn't alter visible width; avoid padding changes.
 
 
