@@ -241,7 +241,8 @@ the first column definition would appear as follows:
 
 If specified, values that cannot be formatted using the supplied format string
 will raise an exception. By default these values fall back to a simple string
-conversion.
+conversion. Exceptions in the column's preprocessor or postprocessor are raised as
+well. Empty (`None`) cells never raise.
 
 ### Combining flags
 

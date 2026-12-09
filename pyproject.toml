@@ -1,6 +1,6 @@
 [project]
 name = "craftable"
-version = "0.2.1"
+version = "0.2.2"
 description = "craftable - craft elegant tables using format strings"
 authors = [{ name = "Paul York", email = "paul@yorkfamily.com" }]
 readme = "README.md"
@@ -21,19 +21,19 @@ dependencies = []
 homepage = "https://ptyork.github.io/craftable"
 repository = "https://github.com/ptyork/craftable"
 "Bug Tracker" = "https://github.com/ptyork/craftable/issues"
-
+changelog = "https://github.com/ptyork/craftable/blob/main/CHANGELOG.md"
 
 
 [dependency-groups]
 dev = [
-    "pytest>=9.0.1",
+    "pytest>=9.0.0",
     "pytest-cov>=7.0.0",
-    "ruff>=0.14.5",
+    "ruff>=0.14.8",
 ]
 docs = [
-    "mkdocs-material>=9.6.7,<10",
-    "mkdocstrings>=0.30.1",
-    "mkdocstrings-python>=1.18.2",
+    "mkdocs-material>=9.7.0",
+    "mkdocstrings>=1.0.0",
+    "mkdocstrings-python>=2.0.0",
 ]
 adapters = [
     "numpy>=1.24.0",
@@ -59,9 +59,8 @@ export-all = [
     {include-group = "export-ods"},
 ]
 
-# [tool.uv]
-# default-groups = ["dev", "docs"]
-
+[tool.uv]
+default-groups = ["dev", "docs"]
 
 [tool.hatch.build.targets.sdist]
 include = [

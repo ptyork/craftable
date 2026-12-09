@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable, Iterator
 from typing import Any, IO, overload, SupportsIndex, TypeAlias
 
 from os import get_terminal_size
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 from textwrap import wrap
 from pathlib import Path
@@ -74,7 +74,7 @@ class FormatSpec:
     type: str = ""
 
     def __str__(self) -> str:
-        width_str = str(self.width) if self.width > 0 else ''
+        width_str = str(self.width) if self.width > 0 else ""
         return (
             f"{self.fill}{self.align}{self.sign}{self.alternate}"
             f"{self.zero}{width_str}{self.grouping}"
@@ -103,6 +103,12 @@ class ColDef:
     postprocessor: PostprocessorCallback | None = None
     none_text: str = ""
 
+    def copy(self) -> "ColDef":
+        """Return an independent copy, including the format spec."""
+        return replace(
+            self, format_spec=replace(self.format_spec) if self.format_spec else None
+        )
+
     def set_width(self, value: int) -> None:
         self.width = value
         if self.format_spec:
@@ -123,8 +129,9 @@ class ColDef:
         try:
             text = format_string.format(val)
         except:  # noqa: E722
-            # On failure, fall back to string unless strict mode
-            if self.strict:
+            # On failure, fall back to string unless strict mode. A missing
+            # value is not a formatting error, even in strict mode.
+            if self.strict and value is not None:
                 raise
             else:
                 text = str(val)
@@ -141,12 +148,15 @@ class ColDef:
     def preprocess(self, value: Any, row: list[Any], col_idx: int) -> Any:
         """Apply the column's preprocessor callback if present.
 
-        Swallows exceptions and returns the original value on failure.
+        On failure, returns the original value, or raises if the column is
+        strict and the cell is not empty (None).
         """
         if self.preprocessor and callable(self.preprocessor):
             try:
                 return self.preprocessor(value, row, col_idx)
             except Exception:
+                if self.strict and value is not None:
+                    raise
                 return value
         return value
 
@@ -156,13 +166,15 @@ class ColDef:
         """Apply the column's postprocessor callback if present.
 
         Runs after width sizing, wrapping and alignment. Should not
-        alter the displayed width. Swallows exceptions and returns the
-        original text on failure.
+        alter the displayed width. On failure, returns the original text, or
+        raises if the column is strict and the cell is not empty (None).
         """
         if self.postprocessor and callable(self.postprocessor):
             try:
                 return self.postprocessor(original_value, text, row, col_idx)
             except Exception:
+                if self.strict and original_value is not None:
+                    raise
                 return text
         return text
 
@@ -205,6 +217,7 @@ class ColDef:
 
         auto_size = False
         truncate = False
+        strict = False
 
         table_config = spec["table_config"]
         if table_config:
@@ -212,6 +225,8 @@ class ColDef:
                 auto_size = True
             if "T" in table_config:
                 truncate = True
+            if "S" in table_config:
+                strict = True
 
         format_spec = FormatSpec(
             fill=fill,
@@ -248,6 +263,7 @@ class ColDef:
             align=align,
             auto_fill=auto_size,
             truncate=truncate,
+            strict=strict,
             format_spec=format_spec,
         )
 
@@ -255,6 +271,21 @@ class ColDef:
 ###############################################################################
 # ColDefList
 ###############################################################################
+
+
+def _shrink(cols: list[ColDef], space: int, floor: int) -> None:
+    """Narrow the widest columns first until they fit in space, never below floor."""
+    if sum(c.width for c in cols) <= space:
+        return
+    # No column can end up wider than space, so don't count down from a huge cell
+    cap = max(floor, min(space, max((c.width for c in cols), default=0)))
+    while cap > floor and sum(min(c.width, cap) for c in cols) > space:
+        cap -= 1
+    spare = space - sum(min(c.width, cap) for c in cols)
+    for col in cols:
+        if col.width > cap:
+            col.set_width(cap + (spare > 0))
+            spare -= 1
 
 
 class ColDefList(list[ColDef]):
@@ -359,11 +390,13 @@ class ColDefList(list[ColDef]):
         self._adjusted = True
 
         # ADD MISSING COL DEFS
-        max_cols = max([len(row) for row in table_data])
+        max_cols = max((len(row) for row in table_data), default=0)
         diff = max_cols - len(self)
         if diff:
             for _ in range(diff):
                 self.append(ColDef())
+
+        explicit = {i for i, c in enumerate(self) if c.width}
 
         # ADJUST WIDTHS OF FIELDS TO MATCH REALITY
         for col_idx in range(max_cols):
@@ -395,33 +428,26 @@ class ColDefList(list[ColDef]):
         non_text_len = padding_len + border_len + delims_len
         total_len = non_text_len + sum([c.width for c in self])
 
-        fill_cols = [col_idx for col_idx, col in enumerate(self) if col.auto_fill]
-        if not fill_cols:
-            if total_len <= table_width:
-                return
-            else:
-                # Find the column with the largest width
-                largest_col_idx = max(range(len(self)), key=lambda i: self[i].width)
-                self[largest_col_idx].auto_fill = True
-                fill_cols.append(largest_col_idx)
+        floor = max(1, style.min_width)
+        space = table_width - non_text_len
+        fill_cols = [c for c in self if c.auto_fill]
+        sized = [c for i, c in enumerate(self) if not c.auto_fill and i not in explicit]
+        fixed = [c for i, c in enumerate(self) if not c.auto_fill and i in explicit]
 
-        fixed_len = sum([c.width for c in self if not c.auto_fill])
+        # Shrink content-sized columns first, explicit widths only as a last
+        # resort. If even the floor does not fit, the table overflows.
+        room = space - floor * len(fill_cols)
+        if total_len - non_text_len - sum(c.width for c in fill_cols) > room:
+            _shrink(sized, room - sum(c.width for c in fixed), floor)
+            _shrink(fixed, room - sum(c.width for c in sized), floor)
 
-        remaining_width = table_width - fixed_len - non_text_len
-        fill_width = remaining_width // len(fill_cols)
-
-        if fill_width < style.min_width:
-            raise ValueError(
-                "Unable to expand columns to fit table width because existing columns are too wide"
+        if fill_cols:
+            remaining = space - sum(c.width for c in sized + fixed)
+            share, extra = divmod(
+                max(remaining, floor * len(fill_cols)), len(fill_cols)
             )
-
-        remainder = remaining_width % len(fill_cols)
-        for col_idx in fill_cols:
-            new_width = fill_width
-            if remainder:
-                new_width += 1
-                remainder -= 1
-            self[col_idx].set_width(new_width)
+            for i, col in enumerate(fill_cols):
+                col.set_width(share + (i < extra))
 
     @staticmethod
     def assert_valid_table(table: Any) -> None:
@@ -434,7 +460,7 @@ class ColDefList(list[ColDef]):
     @staticmethod
     def for_table(table: list[list[Any]]) -> "ColDefList":
         ColDefList.assert_valid_table(table)
-        max_cols = max([len(row) for row in table])
+        max_cols = max((len(row) for row in table), default=0)
         col_defs = ColDefList([ColDef() for _ in range(max_cols)])
         return col_defs
 
@@ -442,6 +468,11 @@ class ColDefList(list[ColDef]):
 ###############################################################################
 # col_def helpers
 ###############################################################################
+
+
+def _copy_col_defs(col_defs: Iterable[str] | Iterable[ColDef]) -> ColDefList:
+    """Build a new ColDefList so that sizing never alters the caller's ColDefs."""
+    return ColDefList(c.copy() if isinstance(c, ColDef) else c for c in col_defs)
 
 
 def _copy_and_normalize(
@@ -460,14 +491,15 @@ def _copy_and_normalize(
         del row[max_cols:]
 
     _header_row: list[Any] | None = None
-    if header_row:
-        _header_row = [str(col) for col in header_row]
+    header_cols = [] if header_row is None else [str(col) for col in header_row]
+    if header_cols:
+        _header_row = header_cols
         _header_row.extend([""] * (max_cols - len(_header_row)))
         del _header_row[max_cols:]
 
     _col_defs: ColDefList | None = None
     if col_defs:
-        _col_defs = ColDefList(col_defs)
+        _col_defs = _copy_col_defs(col_defs)
         for _ in range(max_cols - len(_col_defs)):
             _col_defs.append(ColDef())
         del _col_defs[max_cols:]
@@ -475,8 +507,6 @@ def _copy_and_normalize(
     _header_defs: ColDefList | None = None
     if header_defs:
         _header_defs = ColDefList(header_defs)
-        for _ in range(max_cols - len(_header_defs)):
-            _header_defs.append(ColDef())
         del _header_defs[max_cols:]
 
     return _value_rows, _header_row, _col_defs, _header_defs, max_cols
@@ -490,6 +520,7 @@ def _get_adjusted_col_defs(
     preprocessors: PreprocessorCallbackList | None = None,
     postprocessors: PostprocessorCallbackList | None = None,
     none_text: str = "",
+    has_header: bool = False,
 ) -> ColDefList:
     # Normalize col_defs
     if not col_defs:
@@ -497,7 +528,7 @@ def _get_adjusted_col_defs(
     elif isinstance(col_defs, ColDefList):
         _col_defs = col_defs
     else:
-        _col_defs = ColDefList(col_defs)
+        _col_defs = _copy_col_defs(col_defs)
 
     # Attach callbacks before width adjustment so preprocessors influence sizing
     if preprocessors:
@@ -517,7 +548,7 @@ def _get_adjusted_col_defs(
             col_def.none_text = none_text
 
     # Adjust column definitions to match table data
-    _col_defs.adjust_to_table(all_rows, table_width, style, has_header=True)
+    _col_defs.adjust_to_table(all_rows, table_width, style, has_header=has_header)
 
     return _col_defs
 
@@ -537,12 +568,9 @@ def _generate_header_defs(
 
         # if the defs are supplied, we only support alignment so just extract that
         if header_defs:
-            _header_defs = ColDefList(header_defs)
-            for col_idx, _ in enumerate(col_defs):
-                if col_idx < len(_header_defs):
-                    header_def = _header_defs[col_idx]
-                    if header_def.align:
-                        _header_defs[col_idx].align = header_def.align
+            for header_def, supplied in zip(_header_defs, ColDefList(header_defs)):
+                if supplied.align:
+                    header_def.align = supplied.align
 
     return _header_defs
 
@@ -778,6 +806,7 @@ def get_table_header(
         style=style,
         col_defs=header_defs,
         table_width=table_width,
+        has_header=True,
     )
 
     if not col_defs:
@@ -928,6 +957,8 @@ def get_table(
             "Use export_table() instead."
         )
 
+    # Materialize first: generators are always truthy and arrays have no truth value
+    value_rows = [] if value_rows is None else list(value_rows)
     if not value_rows:
         return get_table(
             [["No data to display"]],
@@ -961,9 +992,10 @@ def get_table(
         preprocessors=preprocessors,
         postprocessors=postprocessors,
         none_text=none_text,
+        has_header=bool(_header_row),
     )
 
-    if not header_row and style.force_header:
+    if not _header_row and style.force_header:
         _header_row = [""] * max_cols
 
     _header_defs = _generate_header_defs(_header_row, _header_defs, _col_defs)
@@ -1104,11 +1136,13 @@ def export_table(
         - Otherwise, returns the rendered content as a string.
     """
 
-    _value_rows, _header_row, _col_defs, _header_defs, max_cols = _copy_and_normalize(
-        value_rows,
-        header_row,
-        col_defs,
-        header_defs,
+    _value_rows, _header_row, unsized_defs, _header_defs, max_cols = (
+        _copy_and_normalize(
+            value_rows,
+            header_row,
+            col_defs,
+            header_defs,
+        )
     )
 
     all_rows = _value_rows.copy()
@@ -1118,16 +1152,17 @@ def export_table(
     _col_defs = _get_adjusted_col_defs(
         all_rows=all_rows,
         style=style,
-        col_defs=col_defs,
+        col_defs=_copy_col_defs(unsized_defs) if unsized_defs else None,
         preprocessors=preprocessors,
         postprocessors=postprocessors,
         none_text=none_text,
+        has_header=bool(_header_row),
     )
 
-    max_cols = max(len(row) for row in all_rows)
+    max_cols = max((len(row) for row in all_rows), default=0)
 
-    if not header_row and style.force_header:
-        header_row = [""] * max_cols
+    if not _header_row and style.force_header:
+        _header_row = [""] * max_cols
 
     _header_defs = _generate_header_defs(_header_row, _header_defs, _col_defs)
 
@@ -1169,7 +1204,7 @@ def export_table(
         _value_rows,
         header_row=_header_row,
         style=style,
-        col_defs=_col_defs,
+        col_defs=unsized_defs,
         header_defs=_header_defs,
         preprocessors=preprocessors,
         postprocessors=postprocessors,

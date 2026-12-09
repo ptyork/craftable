@@ -104,7 +104,10 @@ create auto-sized, center-aligned cells.
   the list of included options.
 - `table_width` constrains the entire rendered table width if desired. Note that
   this is the actual total width of the string, including all borders and
-  padding.
+  padding. When the columns don't fit, auto-fill (`A`) columns give up space
+  first, then columns sized to their content (widest first), then columns with an
+  explicit width. If the table can't fit even at the minimum column width, it is
+  rendered wider than `table_width` rather than raising an error.
 - `lazy_end=True` omits the rightmost border. This is mostly useful for styles
   that are geared for file (vs. screen/terminal) output (ASCII and Markdown). If
   the data is structured such the width of the value in the last column varies
@@ -256,8 +259,8 @@ Behavior:
 * Preprocessors run before width calculation, so their returned value affects sizing.
 * Postprocessors run after formatting/alignment; their return text must keep the
   same visible width (avoid adding/removing padding characters).
-* Exceptions are swallowed (unless the column is strict) and the original
-  value/text is used.
+* Exceptions are swallowed and the original value/text is used, unless the column
+  is strict (`S`), in which case they are raised. Empty (`None`) cells never raise.
 * Use `None` in the callback list for columns without a processor.
 
 Example with both:
