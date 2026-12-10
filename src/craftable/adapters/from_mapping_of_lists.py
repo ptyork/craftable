@@ -1,7 +1,7 @@
 """Adapter for converting dict-of-lists (columnar format) to table format."""
 
-from typing import Any, Mapping, Sequence
-
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 ###############################################################################
 # from_mapping_of_lists

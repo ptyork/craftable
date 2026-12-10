@@ -1,6 +1,7 @@
 """Tests for get_table_row helpers and formatting flags."""
 
 import unittest
+
 from craftable import get_table_row
 from craftable.styles import BasicScreenStyle
 

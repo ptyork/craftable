@@ -6,7 +6,7 @@ from .table_style import TableStyle
 class ASCIIStyle(TableStyle):
     """ASCII-only style for plain terminals and logs (uses + - |)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.terminal_style = False
 

@@ -1,7 +1,7 @@
 """Adapter for converting list of dictionaries to table format."""
 
-from typing import Any, Iterable
-
+from collections.abc import Iterable
+from typing import Any
 
 ###############################################################################
 # from_dicts
@@ -59,7 +59,7 @@ def from_dicts(
                 headers = sorted(headers)
         elif order == "alpha":
             # Collect all keys and sort
-            all_keys = set()
+            all_keys: set[str] = set()
             for item in data_list:
                 all_keys.update(item.keys())
             headers = sorted(all_keys)
@@ -68,7 +68,7 @@ def from_dicts(
             headers = []
             seen = set()
             for item in data_list:
-                for key in item.keys():
+                for key in item:
                     if key not in seen:
                         headers.append(key)
                         seen.add(key)

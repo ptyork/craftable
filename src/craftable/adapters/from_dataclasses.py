@@ -1,8 +1,8 @@
 """Adapter for converting dataclass instances to table format."""
 
-from typing import Any, Iterable
+from collections.abc import Iterable
 from dataclasses import fields, is_dataclass
-
+from typing import Any
 
 ###############################################################################
 # from_dataclasses

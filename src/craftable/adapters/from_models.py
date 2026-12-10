@@ -1,8 +1,8 @@
 """Adapter for converting model instances (Pydantic, attrs, etc.) to table format."""
 
-from typing import Any, Iterable
+from collections.abc import Iterable
 from dataclasses import is_dataclass
-
+from typing import Any
 
 ###############################################################################
 # from_models

@@ -3,18 +3,18 @@
 Optional dependency: odfpy (group: odt)
 """
 
-from typing import Any, IO, TYPE_CHECKING
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any
 
 from .export_utils import clean_text
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
-    from ..craftable import ColDefList
+    from ..craftable import ColDef, ColDefList
 
 
 class OdtStyle(TableStyle):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.terminal_style = False
         self.string_output = False  # Binary format
@@ -33,8 +33,8 @@ class OdtStyle(TableStyle):
     ) -> None:
         """Write table to ODT file format."""
         try:
-            from odf.opendocument import OpenDocumentText  # type: ignore
-            from odf import table, teletype, text  # type: ignore
+            from odf import table, teletype, text
+            from odf.opendocument import OpenDocumentText
         except Exception as e:  # pragma: no cover - only hit without optional dep
             raise ImportError(
                 "odfpy is required for OdtStyle; install group 'odt'"
@@ -43,7 +43,7 @@ class OdtStyle(TableStyle):
         doc = OpenDocumentText()
 
         # Define paragraph styles
-        from odf.style import Style, TextProperties, ParagraphProperties  # type: ignore
+        from odf.style import ParagraphProperties, Style, TextProperties
 
         odf_table = table.Table(name="Table1")
         if len(col_defs):
@@ -108,7 +108,9 @@ class OdtStyle(TableStyle):
             odf_table.addElement(hdr_row)
 
         # Helper for formatting with preprocess/postprocess
-        def _format_for_export(cd, val, row: list[Any], col_idx: int) -> str:
+        def _format_for_export(
+            cd: "ColDef", val: Any, row: list[Any], col_idx: int
+        ) -> str:
             text = cd.format_value(cd.preprocess(val, row, col_idx))
             return clean_text(cd.postprocess(val, text, row, col_idx))
 

@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 """Tests for cell alignment in export formats based on col_defs."""
 
 import io
@@ -7,14 +9,14 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from craftable import export_table
-from craftable.styles import DocxStyle, XlsxStyle, OdtStyle, OdsStyle, RtfStyle
+from craftable.styles import DocxStyle, OdsStyle, OdtStyle, RtfStyle, XlsxStyle
 
 
 class TestExportCellAlignment(unittest.TestCase):
     """Test that col_defs properly controls data cell alignment in exports."""
 
-    ROWS = [["Alice", 30, 95000], ["Bob", 25, 75000]]
-    HEADERS = ["Name", "Age", "Salary"]
+    ROWS: ClassVar = [["Alice", 30, 95000], ["Bob", 25, 75000]]
+    HEADERS: ClassVar = ["Name", "Age", "Salary"]
 
     def setUp(self):
         """Check for optional dependencies."""

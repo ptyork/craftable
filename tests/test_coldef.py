@@ -1,6 +1,7 @@
 """Unit tests for ColDef parsing, formatting, and alignment behavior."""
 
 import unittest
+
 from craftable import ColDef
 
 

@@ -1,6 +1,7 @@
 """Tests for iterable inputs to get_table (tuples, generators, map/filter/zip)."""
 
 import unittest
+
 from craftable import get_table
 
 
@@ -29,7 +30,7 @@ class TestIterableTypes(unittest.TestCase):
 
     def test_map_object_for_values(self):
         raw = [("Alice", 30), ("Bob", 25), ("Charlie", 35)]
-        data = map(lambda x: list(x), raw)
+        data = (list(x) for x in raw)
         out = get_table(data)
         self.assertIn("Alice", out)
         self.assertIn("Bob", out)

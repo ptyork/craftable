@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 """Tests for optional binary export formats (DOCX, XLSX, ODT, ODS, RTF)."""
 
 import io
@@ -6,14 +8,14 @@ import unittest
 from pathlib import Path
 
 from craftable import export_table
-from craftable.styles import DocxStyle, XlsxStyle, OdtStyle, OdsStyle, RtfStyle
+from craftable.styles import DocxStyle, OdsStyle, OdtStyle, RtfStyle, XlsxStyle
 
 
 class TestExportOptionalFormats(unittest.TestCase):
     """Test optional export formats with backward compatibility."""
 
-    ROWS = [["Alice", 30, 95000], ["Bob", 25, 75000]]
-    HEADERS = ["Name", "Age", "Salary"]
+    ROWS: ClassVar = [["Alice", 30, 95000], ["Bob", 25, 75000]]
+    HEADERS: ClassVar = ["Name", "Age", "Salary"]
 
     def setUp(self):
         """Set up temporary directory and check for optional dependencies."""

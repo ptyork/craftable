@@ -6,7 +6,7 @@ from .table_style import TableStyle
 class NoBorderScreenStyle(TableStyle):
     """Minimal, whitespace-delimited with a simple header separator."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.top_border = False
         self.bottom_border = False

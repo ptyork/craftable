@@ -3,10 +3,10 @@
 Optional dependency: odfpy (group: ods)
 """
 
-from typing import Any, IO, TYPE_CHECKING
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any
 
 from .export_utils import clean_text, is_storable, to_native
 from .table_style import TableStyle
@@ -36,8 +36,8 @@ class OdsStyle(TableStyle):
     ) -> None:
         """Write table to ODS file format."""
         try:
-            from odf.opendocument import OpenDocumentSpreadsheet  # type: ignore
-            from odf import table, teletype, text  # type: ignore
+            from odf import table, teletype, text
+            from odf.opendocument import OpenDocumentSpreadsheet
         except Exception as e:  # pragma: no cover - only hit without optional dep
             raise ImportError(
                 "odfpy is required for OdsStyle; install group 'ods'"
@@ -46,7 +46,7 @@ class OdsStyle(TableStyle):
         doc = OpenDocumentSpreadsheet()
 
         # Define paragraph styles
-        from odf.style import Style, TextProperties, ParagraphProperties  # type: ignore
+        from odf.style import ParagraphProperties, Style, TextProperties
 
         left_style = Style(name="LeftAlign", family="paragraph")
         left_style.addElement(ParagraphProperties(textalign="left"))

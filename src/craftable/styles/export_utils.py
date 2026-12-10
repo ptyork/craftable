@@ -27,7 +27,8 @@ def is_storable(value: Any) -> bool:
     That is NaN, infinity, NaT and datetimes with a time zone.
     """
     if isinstance(value, datetime):
-        return value == value and value.tzinfo is None
+        # pandas' NaT is a datetime that isn't equal to itself
+        return value == value and value.tzinfo is None  # noqa: PLR0124
     try:
         return isfinite(value)
     except (TypeError, ValueError, OverflowError):

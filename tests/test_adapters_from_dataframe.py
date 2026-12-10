@@ -103,7 +103,7 @@ class TestFromDataframe(unittest.TestCase):
         df = self.pd.DataFrame({"name": ["Alice", "Bob"], "age": [30, 25]})
 
         # Filter with mix of existing and non-existing columns
-        rows, headers = from_dataframe(df, columns=["name", "nonexistent", "age"])
+        _rows, headers = from_dataframe(df, columns=["name", "nonexistent", "age"])
 
         # Should only include existing columns
         self.assertEqual(headers, ["name", "age"])

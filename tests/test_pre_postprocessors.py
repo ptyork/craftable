@@ -1,7 +1,8 @@
 """Tests for preprocessor and postprocessor callback functionality."""
 
-import unittest
 import re
+import unittest
+
 from craftable import get_table, get_table_row
 from craftable.styles.no_border_screen_style import NoBorderScreenStyle
 

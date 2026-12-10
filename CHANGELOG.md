@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.4 (unreleased)
+
+### Added
+
+- Type hints are complete and checked with `mypy --strict`, and the package
+  ships `py.typed`, so type checkers use them. Border attributes on
+  `TableStyle` accept a `BoxChars` member or a plain string, as the custom
+  style examples always did.
+- Tests run in CI on Linux for Python 3.10 to 3.14, and on Windows and macOS
+  for 3.10 and 3.14, with the adapter and export dependencies installed.
+- A logo and icon. The README is now the documentation's home page, and the
+  changelog is part of the documentation.
+
+### Changed
+
+- `ColDefList` raises `TypeError` instead of `ValueError` when given something
+  other than a format string or `ColDef`, as does a table that isn't a list of
+  lists. These signal a mistake in the calling code; `InvalidColDefError` for a
+  bad format string is still a `ValueError`.
+- `DocxStyle` ignores only a missing or non-table `table_style_name`, instead of
+  any error while setting it.
+- The code passes ruff's current default rules.
+
 ## 0.2.3 (2026-12-08)
 
 ### Fixed

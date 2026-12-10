@@ -1,7 +1,7 @@
 [project]
 name = "craftable"
-version = "0.2.3"
-description = "craftable - craft elegant tables using format strings"
+version = "0.2.4"
+description = "Craft elegant text tables using Python format strings, with zero dependencies"
 authors = [{ name = "Paul York", email = "paul@yorkfamily.com" }]
 readme = "README.md"
 requires-python = ">=3.10"
@@ -14,6 +14,23 @@ keywords = [
     "f-string",
     "craftable",
     "pretty",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Text Processing",
+    "Topic :: Utilities",
+    "Typing :: Typed",
 ]
 dependencies = []
 
@@ -28,6 +45,7 @@ changelog = "https://github.com/ptyork/craftable/blob/main/CHANGELOG.md"
 dev = [
     "pytest>=9.0.0",
     "pytest-cov>=7.0.0",
+    "mypy>=2.4.1",
     "ruff>=0.14.8",
 ]
 docs = [
@@ -61,6 +79,15 @@ export-all = [
 
 [tool.uv]
 default-groups = ["dev", "docs"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+# Optional dependencies, imported only when their adapter or export is used.
+module = ["numpy.*", "pandas.*", "polars.*", "docx.*", "openpyxl.*", "odf.*"]
+ignore_missing_imports = true
 
 [tool.hatch.build.targets.sdist]
 include = [

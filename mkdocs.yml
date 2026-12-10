@@ -14,10 +14,13 @@ nav:
     - references/exceptions.md
     - references/text_styles.md
     - references/doc_styles.md
+  - Changelog: changelog.md
 
-site_name: craftable - Simple terminal tables using format strings
+site_name: craftable
 site_url: https://ptyork.github.io/craftable/
 repo_url: https://github.com/ptyork/craftable/
+exclude_docs: |
+  README.md
 watch:
   - src
   - docs
@@ -55,8 +58,8 @@ plugins:
 
 theme:
   name: material
-  # logo: _images/logo.svg
-  # favicon: _images/favicon.svg
+  logo: _images/craftable-icon.svg
+  favicon: _images/craftable-icon.svg
   features:
     - navigation.tabs
     - navigation.tabs.sticky

@@ -17,7 +17,7 @@ class MarkdownStyle(TableStyle):
     their content, even past an explicit width or table_width.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.top_border = False
         self.bottom_border = False

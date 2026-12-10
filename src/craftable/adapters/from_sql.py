@@ -2,7 +2,6 @@
 
 from typing import Any
 
-
 ###############################################################################
 # from_sql
 ###############################################################################
@@ -50,13 +49,11 @@ def from_sql(
         # Extract column names from description
         headers = [col[0] for col in description]
 
-    # Apply column filter
-    if columns:
-        if description:
-            # Find indices of requested columns
-            indices = [i for c in columns for i, h in enumerate(headers) if h == c]
-            headers = [headers[i] for i in indices]
-            rows = [[row[i] for i in indices] for row in rows]
-        # else: can't filter without knowing column names
+    # Apply column filter (only possible when the column names are known)
+    if columns and description:
+        # Find indices of requested columns
+        indices = [i for c in columns for i, h in enumerate(headers) if h == c]
+        headers = [headers[i] for i in indices]
+        rows = [[row[i] for i in indices] for row in rows]
 
     return rows, headers

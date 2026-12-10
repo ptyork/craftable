@@ -4,16 +4,16 @@ Optional dependency: openpyxl (group: xlsx)
 """
 
 import re
-from typing import Any, IO, TYPE_CHECKING
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any
 
 from .export_utils import clean_text, is_storable, to_native
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
-    from ..craftable import ColDefList
+    from ..craftable import ColDef, ColDefList, FormatSpec
 
 
 # Numbers with optional thousands separators. Leading zeros mean an ID of some kind.
@@ -53,16 +53,16 @@ class XlsxStyle(TableStyle):
     ) -> None:
         """Write table to XLSX file format."""
         try:
-            from openpyxl import Workbook  # type: ignore
-            from openpyxl.utils import get_column_letter  # type: ignore
-            from openpyxl.styles import Alignment, Font  # type: ignore
+            from openpyxl import Workbook
+            from openpyxl.styles import Alignment, Font
+            from openpyxl.utils import get_column_letter
         except Exception as e:  # pragma: no cover - only hit without optional dep
             raise ImportError(
                 "openpyxl is required for XlsxStyle; install group 'xlsx'"
             ) from e
 
         wb = Workbook()
-        ws: Any = wb.active  # type: ignore[assignment]
+        ws: Any = wb.active
         ws.title = self.sheet_name
 
         # Write header row
@@ -86,7 +86,7 @@ class XlsxStyle(TableStyle):
             row_idx += 1
 
         # Helper for converting format specs to Excel number formats
-        def _to_excel_number_format(fmt_spec_obj) -> str | None:
+        def _to_excel_number_format(fmt_spec_obj: "FormatSpec | None") -> str | None:
             """Map FormatSpec or string to Excel number format.
 
             Supports:
@@ -129,10 +129,11 @@ class XlsxStyle(TableStyle):
                     base = "0" if decimals == 0 else "0." + ("0" * decimals)
                     return base + "%"
                 return None
+            return None
 
         # Helper for formatting cell values with preprocess/postprocess
         def _coerce_cell_value(
-            cd, original: Any, row: list[Any], col_idx: int
+            cd: "ColDef", original: Any, row: list[Any], col_idx: int
         ) -> tuple[Any, str | None]:
             """Return (value_for_cell, excel_number_format).
             Falls back to formatted text when numeric coercion not safe.
@@ -159,12 +160,9 @@ class XlsxStyle(TableStyle):
                 if cell.data_type == "f":
                     cell.data_type = "s"  # Text, not a formula
                 if number_format:
-                    try:
-                        cell.number_format = number_format
-                        if isinstance(cell.value, int) and "." in number_format:
-                            cell.value = float(cell.value)
-                    except Exception:
-                        pass
+                    cell.number_format = number_format
+                    if isinstance(cell.value, int) and "." in number_format:
+                        cell.value = float(cell.value)
                 if ">" in col_def.align:
                     cell.alignment = Alignment(horizontal="right")
                 elif "^" in col_def.align:

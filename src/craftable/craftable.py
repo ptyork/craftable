@@ -1,14 +1,19 @@
-from collections.abc import Callable, Iterable, Iterator
-from typing import Any, IO, overload, SupportsIndex, TypeAlias
-
-from os import get_terminal_size
-from dataclasses import dataclass, replace
 import re
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, replace
+from os import get_terminal_size
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any, SupportsIndex, TypeAlias, cast, overload
 
-from .text_width import cut_text, text_width, wrap_text
-from .styles.table_style import TableStyle
+if TYPE_CHECKING:  # typing_extensions is not a runtime dependency
+    from typing_extensions import Self
+
 from .styles.no_border_screen_style import NoBorderScreenStyle
+from .styles.table_style import TableStyle
+from .text_width import cut_text, text_width, wrap_text
+
+# Styles are never modified while drawing a table, so one default is shared.
+_DEFAULT_STYLE = NoBorderScreenStyle()
 
 
 class InvalidTableError(ValueError): ...
@@ -35,7 +40,7 @@ MAX_REASONABLE_WIDTH = 120
 def get_term_width(max_term_width: int = MAX_REASONABLE_WIDTH) -> int:
     try:
         term_width = get_terminal_size().columns
-    except Exception:  # Catch any terminal-related errors
+    except (OSError, ValueError):  # Not attached to a terminal
         return max_term_width
     if max_term_width == 0:
         max_term_width = 9999
@@ -233,7 +238,7 @@ class ColDef:
         return text
 
     @staticmethod
-    def parse(text) -> "ColDef":
+    def parse(text: str) -> "ColDef":
         match = _FORMAT_SPEC_PATTERN.fullmatch(text)
         if not match:
             raise InvalidColDefError(f"Invalid format specifier for column: {text!r}")
@@ -288,11 +293,6 @@ class ColDef:
         else:
             format_spec.align = ""
 
-        # If the format spec is just a width, then toss it to avoid inadvertent
-        # right-aligned numbers.
-        if replace(format_spec, width=0) == FormatSpec():
-            format_spec = None
-
         if align == "=":
             align = ""  # Only has a meaning in the format spec
 
@@ -306,7 +306,11 @@ class ColDef:
             auto_fill=auto_size,
             truncate=truncate,
             strict=strict,
-            format_spec=format_spec,
+            # A format spec that is just a width is dropped, to avoid
+            # inadvertently right-aligned numbers.
+            format_spec=None
+            if replace(format_spec, width=0) == FormatSpec()
+            else format_spec,
         )
 
 
@@ -335,7 +339,7 @@ class ColDefList(list[ColDef]):
     A list of ColDef objects.
     """
 
-    def __init__(self, iterable: Iterable | None = None) -> None:
+    def __init__(self, iterable: Iterable[str | ColDef] | None = None) -> None:
         super().__init__()
         if iterable is not None:
             for val in iterable:
@@ -348,19 +352,21 @@ class ColDefList(list[ColDef]):
     @overload
     def __setitem__(self, key: slice, value: Iterable[str | ColDef], /) -> None: ...
 
-    def __setitem__(self, key, value) -> None:
+    def __setitem__(
+        self, key: SupportsIndex | slice, value: str | ColDef | Iterable[str | ColDef]
+    ) -> None:
         if isinstance(key, SupportsIndex):
             if isinstance(value, str):
                 super().__setitem__(key, ColDef.parse(value))
             elif isinstance(value, ColDef):
                 super().__setitem__(key, value)
             else:
-                raise ValueError("Column definition contain an invalid value")
+                raise TypeError("Column definition contain an invalid value")
         elif isinstance(key, slice) and isinstance(value, Iterable):
             values = ColDefList(value)
             super().__setitem__(key, values)
         else:
-            raise ValueError("Column definitions contain an invalid value")
+            raise TypeError("Column definitions contain an invalid value")
 
     @overload
     def __getitem__(self, i: SupportsIndex) -> ColDef: ...
@@ -368,37 +374,36 @@ class ColDefList(list[ColDef]):
     @overload
     def __getitem__(self, i: slice) -> "ColDefList": ...
 
-    def __getitem__(self, i):
-        result = super().__getitem__(i)
+    def __getitem__(self, i: SupportsIndex | slice) -> "ColDef | ColDefList":
         if isinstance(i, slice):
-            return ColDefList(result)
-        else:
-            return result
+            return ColDefList(super().__getitem__(i))
+        return super().__getitem__(i)
 
     def __iter__(self) -> Iterator[ColDef]:
         return super().__iter__()
 
-    def append(self, object) -> None:
+    def append(self, object: str | ColDef) -> None:
         super().append(self._to_col_def(object))
 
-    def insert(self, index: SupportsIndex, object) -> None:
+    def insert(self, index: SupportsIndex, object: str | ColDef) -> None:
         super().insert(index, self._to_col_def(object))
 
-    def extend(self, iterable: Iterable) -> None:
+    def extend(self, iterable: Iterable[str | ColDef]) -> None:
         super().extend([self._to_col_def(val) for val in iterable])
 
-    def __iadd__(self, iterable: Iterable) -> "ColDefList":
+    # Accepts format strings as well as ColDefs, which list.__add__ doesn't.
+    def __iadd__(self, iterable: Iterable[str | ColDef]) -> "Self":  # type: ignore[override, misc]
         self.extend(iterable)
         return self
 
     @staticmethod
-    def _to_col_def(object) -> ColDef:
+    def _to_col_def(object: str | ColDef) -> ColDef:
         if isinstance(object, str):
             return ColDef.parse(object)
         elif isinstance(object, ColDef):
             return object
         else:
-            raise ValueError("Column definitions contain an invalid value")
+            raise TypeError("Column definitions contain an invalid value")
 
     def as_list(self) -> list[ColDef]:
         """
@@ -533,10 +538,10 @@ class ColDefList(list[ColDef]):
     @staticmethod
     def assert_valid_table(table: Any) -> None:
         if not isinstance(table, list):
-            raise ValueError("Table data must be a list of rows")
+            raise TypeError("Table data must be a list of rows")
         for row in table:
             if not isinstance(row, list):
-                raise ValueError("Each row in a table must be a list of cells")
+                raise TypeError("Each row in a table must be a list of cells")
 
     @staticmethod
     def for_table(table: list[list[Any]]) -> "ColDefList":
@@ -664,7 +669,7 @@ def _generate_header_defs(
 def _get_table_row(
     values: list[Any],
     col_defs: ColDefList,
-    style: TableStyle = NoBorderScreenStyle(),
+    style: TableStyle = _DEFAULT_STYLE,
     table_width: int = 0,
     lazy_end: bool = False,
     is_header: bool = False,
@@ -699,14 +704,11 @@ def _get_table_row(
         if not split:
             split = [""]
         for line in split:
-            # Performance optimization: Skip wrapping for cells that fit
-            # This provides ~30% performance improvement since most cells don't need wrapping
-            # See profiling/OPTIMIZATION_RESULTS.md for details
+            # Skip wrapping for cells that already fit (most of them)
             if text_width(line) > col_def.width:
                 wrapped = wrap_text(line, col_def.width)
                 if wrapped:
-                    for wrapped_line in wrapped:
-                        col_lines.append(wrapped_line)
+                    col_lines.extend(wrapped)
                 else:
                     # Nothing but whitespace
                     col_lines.append("")
@@ -767,7 +769,7 @@ def _get_table_row(
 
 def get_table_row(
     values: list[Any],
-    style: TableStyle = NoBorderScreenStyle(),
+    style: TableStyle = _DEFAULT_STYLE,
     col_defs: list[str] | list[ColDef] | ColDefList | None = None,
     table_width: int = 0,
     lazy_end: bool = True,
@@ -848,7 +850,7 @@ def get_table_row(
 
 def get_table_header(
     header_cols: list[str],
-    style: TableStyle = NoBorderScreenStyle(),
+    style: TableStyle = _DEFAULT_STYLE,
     header_defs: Iterable[str] | Iterable[ColDef] | ColDefList | None = None,
     col_defs: Iterable[str] | Iterable[ColDef] | ColDefList | None = None,
     table_width: int = 0,
@@ -973,7 +975,7 @@ def get_table_header(
 def get_table(
     value_rows: Iterable[Iterable[Any]],
     header_row: Iterable[Any] | None = None,
-    style: TableStyle = NoBorderScreenStyle(),
+    style: TableStyle = _DEFAULT_STYLE,
     col_defs: Iterable[str] | Iterable[ColDef] | ColDefList | None = None,
     header_defs: Iterable[str] | Iterable[ColDef] | ColDefList | None = None,
     table_width: int = 0,
@@ -1127,9 +1129,7 @@ def get_table(
             output_rows.append(border)
 
     # Add Value Rows
-    rowcount = 0
-    for values in _value_rows:
-        rowcount += 1
+    for rowcount, values in enumerate(_value_rows, start=1):
         lastrow = rowcount == len(_value_rows)
         row = _get_table_row(
             values=values,
@@ -1178,17 +1178,17 @@ def _write_text(
             f.write(content)
         return Path(file)
     try:
-        file.write(content)  # type: ignore[arg-type]
+        cast(IO[str], file).write(content)
     except TypeError:
         # Opened in binary mode
-        file.write(content.encode(encoding))  # type: ignore[arg-type]
+        cast(IO[bytes], file).write(content.encode(encoding))
     return None
 
 
 def export_table(
     value_rows: Iterable[Iterable[Any]],
     header_row: Iterable[Any] | None = None,
-    style: TableStyle = NoBorderScreenStyle(),
+    style: TableStyle = _DEFAULT_STYLE,
     col_defs: Iterable[str] | Iterable[ColDef] | ColDefList | None = None,
     header_defs: Iterable[str] | Iterable[ColDef] | ColDefList | None = None,
     preprocessors: PreprocessorCallbackList | None = None,
@@ -1305,7 +1305,7 @@ def export_table(
                 return Path(file)
             else:
                 # Assume binary-capable IO
-                file.write(content)  # type: ignore[arg-type]
+                cast(IO[bytes], file).write(content)
                 return None
         else:
             # Text content

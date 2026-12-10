@@ -1,7 +1,7 @@
 """Adapter for converting tuples/lists to table format."""
 
-from typing import Any, Iterable
-
+from collections.abc import Iterable
+from typing import Any
 
 ###############################################################################
 # from_records
@@ -9,7 +9,7 @@ from typing import Any, Iterable
 
 
 def from_records(
-    data: Iterable[tuple | list], columns: list[str] | None = None
+    data: Iterable[tuple[Any, ...] | list[Any]], columns: list[str] | None = None
 ) -> tuple[list[list[Any]], list[str]]:
     """
     Convert an iterable of tuples/lists to table format.

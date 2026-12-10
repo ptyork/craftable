@@ -1,6 +1,7 @@
 """Tests for get_table_header rendering and alignment controls."""
 
 import unittest
+
 from craftable import get_table_header
 from craftable.styles.basic_screen_style import BasicScreenStyle
 

@@ -3,14 +3,15 @@
 Optional dependency: python-docx (group: docx)
 """
 
-from typing import Any, IO, TYPE_CHECKING
+import contextlib
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any
 
 from .export_utils import clean_text
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
-    from ..craftable import ColDefList
+    from ..craftable import ColDef, ColDefList
 
 
 class DocxStyle(TableStyle):
@@ -34,9 +35,9 @@ class DocxStyle(TableStyle):
     ) -> None:
         """Write table to DOCX file format."""
         try:
-            from docx import Document  # type: ignore
-            from docx.enum.text import WD_ALIGN_PARAGRAPH  # type: ignore
-            from docx.shared import Inches  # type: ignore
+            from docx import Document
+            from docx.enum.text import WD_ALIGN_PARAGRAPH
+            from docx.shared import Inches
         except Exception as e:  # pragma: no cover - only hit without optional dep
             raise ImportError(
                 "python-docx is required for DocxStyle; install group 'docx'"
@@ -51,11 +52,9 @@ class DocxStyle(TableStyle):
             rows=n_rows if n_rows else 1, cols=n_cols if n_cols else 1
         )
         if self.table_style_name:
-            try:
+            # KeyError: no such style in the template; ValueError: not a table style
+            with contextlib.suppress(KeyError, ValueError):
                 table.style = self.table_style_name
-            except Exception:
-                # Silently ignore style setting if not available
-                pass
 
         # Set column widths based on ColDef widths
         # Approximate: 1 character ~ 0.12 inches at 11pt
@@ -90,7 +89,9 @@ class DocxStyle(TableStyle):
             row_idx += 1
 
         # Helper for formatting with preprocess/postprocess
-        def _format_for_export(cd, val, row: list[Any], col_idx: int) -> str:
+        def _format_for_export(
+            cd: "ColDef", val: Any, row: list[Any], col_idx: int
+        ) -> str:
             text = cd.format_value(cd.preprocess(val, row, col_idx))
             return clean_text(cd.postprocess(val, text, row, col_idx))
 

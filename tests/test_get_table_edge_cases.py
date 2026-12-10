@@ -1,8 +1,9 @@
 """Edge case tests for get_table with unusual data shapes and characters."""
 
 import unittest
+
 from craftable import get_table
-from craftable.styles import BasicScreenStyle, RoundedBorderScreenStyle, MarkdownStyle
+from craftable.styles import BasicScreenStyle, MarkdownStyle, RoundedBorderScreenStyle
 
 
 class TestEdgeCases(unittest.TestCase):

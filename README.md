@@ -1,11 +1,22 @@
-# craftable — craft elegant tables using format strings
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ptyork/craftable/main/docs/_images/craftable-logo-horizontal.png" alt="craftable" width="500">
+</p>
 
+# Craft elegant tables using format strings
+
+[![PyPI](https://img.shields.io/pypi/v/craftable)](https://pypi.org/project/craftable/)
+[![Python](https://img.shields.io/pypi/pyversions/craftable)](https://pypi.org/project/craftable/)
+[![Tests](https://github.com/ptyork/craftable/actions/workflows/tests.yml/badge.svg)](https://github.com/ptyork/craftable/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/ptyork/craftable/blob/main/LICENSE)
+
+<!-- --8<-- [start:overview] -->
 Generate clean, flexible text tables in the terminal or in text files using a
 familiar, Python-native formatting approach. craftable focuses on attractive and
 predictable output, zero dependencies, a simple and elegant API, and fast
 rendering without requiring a full TUI library.
 
 - Small, zero-dependency API
+- Fully typed, checked with `mypy --strict`
 - Works with plain Python data (lists/rows)
 - Built-in adapters for dicts, dataclasses, numpy, pandas, SQL, and more
 - Column definitions use Python's format mini-language
@@ -69,11 +80,7 @@ want the control of Python format specs without heavy UI tooling. If you need
 interactive widgets or color/styling, consider pairing with Rich — but for
 static tables, craftable is intentionally simple and fast.
 
-## Getting Started
-
-Read the online documentation:
-
-[https://ptyork.github.io/craftable](https://ptyork.github.io/craftable)
+## Installation
 
 Available as `craftable` in PyPI with zero additional dependencies, so you can
 install or add to your project using your favorite package manager.
@@ -100,3 +107,12 @@ Or if using uv pip:
 ```bash
 uv pip install craftable
 ```
+<!-- --8<-- [end:overview] -->
+
+## Documentation
+
+Full documentation: [ptyork.github.io/craftable](https://ptyork.github.io/craftable)
+
+## License
+
+MIT. See [LICENSE](https://github.com/ptyork/craftable/blob/main/LICENSE).

@@ -1,25 +1,24 @@
-from .craftable import (
-    get_table,
-    export_table,
-    get_table_row,
-    get_table_header,
-    ColDef,
-    ColDefList,
-    InvalidTableError,
-    InvalidColDefError,
-)
-
 # Import styles subpackage - users should import from craftable.styles
 from . import styles
+from .craftable import (
+    ColDef,
+    ColDefList,
+    InvalidColDefError,
+    InvalidTableError,
+    export_table,
+    get_table,
+    get_table_header,
+    get_table_row,
+)
 
 __all__ = [
-    "get_table",
-    "export_table",
-    "get_table_row",
-    "get_table_header",
     "ColDef",
     "ColDefList",
-    "InvalidTableError",
     "InvalidColDefError",
+    "InvalidTableError",
+    "export_table",
+    "get_table",
+    "get_table_header",
+    "get_table_row",
     "styles",
 ]

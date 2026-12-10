@@ -7,7 +7,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from craftable import export_table
-from craftable.styles import XlsxStyle, OdsStyle
+from craftable.styles import OdsStyle, XlsxStyle
 
 
 class TestExportNativeTypes(unittest.TestCase):

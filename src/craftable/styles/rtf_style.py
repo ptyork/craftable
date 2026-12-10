@@ -3,18 +3,18 @@
 No external dependency required (group: rtf optional/empty).
 """
 
-from typing import Any, IO, TYPE_CHECKING
 from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any, cast
 
 from .export_utils import clean_text
 from .table_style import TableStyle
 
 if TYPE_CHECKING:  # avoid circular import at runtime
-    from ..craftable import ColDefList
+    from ..craftable import ColDef, ColDefList
 
 
 class RtfStyle(TableStyle):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.terminal_style = False
         self.string_output = False  # RTF is not human-readable string output
@@ -91,7 +91,9 @@ class RtfStyle(TableStyle):
             row_to_rtf([str(h) for h in header_row], bold=True, use_header_defs=True)
 
         # Helper for formatting with preprocess/postprocess
-        def _format_for_export(cd, val, row: list[Any], col_idx: int) -> str:
+        def _format_for_export(
+            cd: "ColDef", val: Any, row: list[Any], col_idx: int
+        ) -> str:
             text = cd.format_value(cd.preprocess(val, row, col_idx))
             return clean_text(cd.postprocess(val, text, row, col_idx))
 
@@ -113,10 +115,10 @@ class RtfStyle(TableStyle):
         else:
             # Assume file-like object
             try:
-                file.write(rtf_content)  # type: ignore[arg-type]
+                cast(IO[str], file).write(rtf_content)
             except TypeError:
                 # Opened in binary mode
-                file.write(rtf_content.encode("ascii"))  # type: ignore[arg-type]
+                file.write(rtf_content.encode("ascii"))
 
     def _escape(self, text: str) -> str:
         # Escape backslashes and braces for RTF

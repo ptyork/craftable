@@ -142,8 +142,8 @@ class BoxChars(Enum):
     # BOX DRAWINGS VERTICAL DOUBLE AND HORIZONTAL SINGLE
     SINGLE_HORIZONTAL_AND_DOUBLE_VERTICAL = "\u256b"  # ╫
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.value
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.value

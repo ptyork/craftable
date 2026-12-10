@@ -7,7 +7,7 @@ from .table_style import TableStyle
 class RoundedBorderScreenStyle(TableStyle):
     """Rounded corners for a softer look (╭ ╮ ╰ ╯ │ ─)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.header_top_left = BoxChars.SINGLE_ARC_DOWN_AND_RIGHT
         self.header_top_right = BoxChars.SINGLE_ARC_DOWN_AND_LEFT

@@ -1,7 +1,8 @@
 """Tests for prefix and suffix in ColDef formatting and width calculations."""
 
 import unittest
-from craftable import get_table, get_table_row, ColDef
+
+from craftable import ColDef, get_table, get_table_row
 
 
 class TestPrefixSuffix(unittest.TestCase):

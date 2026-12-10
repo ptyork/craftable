@@ -1,8 +1,9 @@
 """Tests for none_text handling to ensure per-column ColDef.none_text takes precedence."""
 
-from craftable import get_table, get_table_row, export_table, ColDefList
-from io import StringIO
 import unittest
+from io import StringIO
+
+from craftable import ColDefList, export_table, get_table, get_table_row
 
 
 class TestNoneTextPrecedence(unittest.TestCase):
@@ -24,7 +25,7 @@ class TestNoneTextPrecedence(unittest.TestCase):
         self.assertIn("MISSING", result)
         self.assertIn("(empty)", result)
         lines = result.split("\n")
-        data_line = [line for line in lines if "N/A" in line or "MISSING" in line][0]
+        data_line = next(line for line in lines if "N/A" in line or "MISSING" in line)
         self.assertIn("N/A", data_line)
         self.assertIn("MISSING", data_line)
         self.assertIn("(empty)", data_line)

@@ -1,10 +1,10 @@
 """Additional tests to improve coverage of craftable.py core functionality."""
 
 import unittest
-from unittest.mock import patch
 from io import StringIO
+from unittest.mock import patch
 
-from craftable import get_table, ColDef, ColDefList, export_table
+from craftable import ColDef, ColDefList, export_table, get_table
 from craftable.styles import BasicScreenStyle, MarkdownStyle
 
 
@@ -14,7 +14,7 @@ class TestTerminalWidth(unittest.TestCase):
     @patch("craftable.craftable.get_terminal_size")
     def test_terminal_width_exception_handling(self, mock_term):
         """Test when get_terminal_size raises an exception."""
-        mock_term.side_effect = Exception("Terminal not available")
+        mock_term.side_effect = OSError("Terminal not available")
 
         # Should fall back to max_term_width (120 default)
         from craftable.craftable import get_term_width
@@ -130,11 +130,11 @@ class TestColDefListEdgeCases(unittest.TestCase):
     """Test ColDefList edge cases and validation."""
 
     def test_setitem_invalid_value_raises(self):
-        """Test that setting invalid values raises ValueError."""
+        """Test that setting invalid values raises TypeError."""
         col_defs = ColDefList(["10", "20"])
 
         # Should raise when setting non-string, non-ColDef
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             col_defs[0] = 123
 
     def test_setitem_slice_with_invalid_values(self):
@@ -142,14 +142,14 @@ class TestColDefListEdgeCases(unittest.TestCase):
         col_defs = ColDefList(["10", "20", "30"])
 
         # Should raise when slice contains invalid values
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             col_defs[0:2] = [123, 456]
 
     def test_append_invalid_value_raises(self):
-        """Test that appending invalid values raises ValueError."""
+        """Test that appending invalid values raises TypeError."""
         col_defs = ColDefList()
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             col_defs.append(123)
 
     def test_getitem_slice_returns_coldeflist(self):
@@ -389,8 +389,8 @@ class TestExportTableAdditional(unittest.TestCase):
 
     def test_export_with_path_object(self):
         """Test export with Path object instead of string."""
-        from pathlib import Path
         import tempfile
+        from pathlib import Path
 
         rows = [["Alice", 30], ["Bob", 25]]
 
@@ -404,7 +404,7 @@ class TestExportTableAdditional(unittest.TestCase):
             self.assertIsInstance(result, Path)
             self.assertTrue(path.exists())
 
-            content = path.read_text()
+            content = path.read_text(encoding="utf-8")
             self.assertIn("Alice", content)
 
     def test_export_get_table_fallback(self):

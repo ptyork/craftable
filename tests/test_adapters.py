@@ -2,10 +2,11 @@
 
 import unittest
 from dataclasses import dataclass
+
 from craftable.adapters import (
+    from_dataclasses,
     from_dicts,
     from_mapping_of_lists,
-    from_dataclasses,
     from_models,
     from_records,
     from_sql,
@@ -71,7 +72,7 @@ class TestFromDicts(unittest.TestCase):
         data = [
             {"name": "Alice", "city": "LA", "age": 30},
         ]
-        rows, headers = from_dicts(data, order="alpha")
+        _rows, headers = from_dicts(data, order="alpha")
 
         self.assertEqual(headers, ["age", "city", "name"])
 

@@ -1,12 +1,13 @@
 """Tests for get_table basic scenarios and styles."""
 
 import unittest
-from craftable import get_table, ColDef, ColDefList
-from craftable.styles.basic_screen_style import BasicScreenStyle
-from craftable.styles.rounded_border_screen_style import RoundedBorderScreenStyle
-from craftable.styles.markdown_style import MarkdownStyle
+
+from craftable import ColDef, ColDefList, get_table
 from craftable.styles.ascii_style import ASCIIStyle
+from craftable.styles.basic_screen_style import BasicScreenStyle
+from craftable.styles.markdown_style import MarkdownStyle
 from craftable.styles.no_border_screen_style import NoBorderScreenStyle
+from craftable.styles.rounded_border_screen_style import RoundedBorderScreenStyle
 
 
 class TestGetTable(unittest.TestCase):

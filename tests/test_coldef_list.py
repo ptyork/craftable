@@ -1,7 +1,8 @@
 """Unit tests for ColDefList creation, slicing, and mutation."""
 
 import unittest
-from craftable import ColDefList, ColDef
+
+from craftable import ColDef, ColDefList
 
 
 class TestColDefList(unittest.TestCase):
